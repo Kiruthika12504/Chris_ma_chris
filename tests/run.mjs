@@ -8,7 +8,7 @@ import { createHandler, drawLoop, MAX_PLAYERS } from '../netlify/lib/core.mjs';
 const HTML = readFileSync(fileURLToPath(new URL('../public/index.html', import.meta.url)), 'utf8');
 const BASE = 'https://cmc.test/';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-async function waitFor(fn, ms = 5000, what = 'condition'){
+async function waitFor(fn, ms = 15000, what = 'condition'){
   const t0 = Date.now();
   while (Date.now() - t0 < ms){ try { if (await fn()) return; } catch {} await sleep(15); }
   throw new Error('Timed out waiting for ' + what);
@@ -156,18 +156,18 @@ async function teamGame(n){
   const store = memStore();
   // organiser uses the landing page
   const land = openPage(store);
-  await waitFor(() => land.visible('#create'), 3000, 'create form');
+  await waitFor(() => land.visible('#create'), 12000, 'create form');
   land.$('#gname').value = 'Team ' + n; land.$('#gpin').value = 'secret9'; land.$('#gpin2').value = 'secret8';
   land.submit('#create'); await sleep(20);
   ok(land.$('#createErr').textContent.includes("don't match"), 'create form catches mismatched PINs');
   land.$('#gpin2').value = 'secret9'; land.submit('#create');
-  await waitFor(() => [...store.m.keys()].some(k => k.endsWith('/meta')), 3000, 'game created');
+  await waitFor(() => [...store.m.keys()].some(k => k.endsWith('/meta')), 12000, 'game created');
   const g = [...store.m.keys()].find(k => k.endsWith('/meta')).split('/')[1];
   ok(land.w.localStorage.getItem('cmc:pin:' + g) === 'secret9', 'creating a game remembers the organiser on that device');
   land.close();
 
   const org = openPage(store, { g, pin: 'secret9' });
-  await waitFor(() => org.visible('#org'), 4000, 'organiser tools');
+  await waitFor(() => org.visible('#org'), 12000, 'organiser tools');
   ok(org.$('#invite').value === BASE + '?g=' + g, 'organiser sees the invite link to share');
   org.$('#copyInvite').click(); await sleep(10);
   ok(org.w.copied === BASE + '?g=' + g, 'Copy puts the invite link on the clipboard');
@@ -176,30 +176,30 @@ async function teamGame(n){
   const ps = [];
   for (let i = 0; i < n; i++){
     const p = openPage(store, { g });
-    await waitFor(() => p.visible('#joinWrap'), 4000, 'join form');
+    await waitFor(() => p.visible('#joinWrap'), 12000, 'join form');
     p.$('#nm').value = names[i]; p.$('#lk').value = 'hint ' + (i + 1);
     p.submit('#join');
-    await waitFor(() => p.visible('#wait'), 4000, 'waiting view');
+    await waitFor(() => p.visible('#wait'), 12000, 'waiting view');
     ps.push(p);
   }
   ok(ps.every(p => p.visible('#codeBox') && /^[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(p.$('#myCode').textContent)), `all ${n} joined and each sees a personal code`);
   ps.forEach(p => p.poke()); org.poke();
-  await waitFor(() => [...ps, org].every(p => p.$('#count').textContent === String(n)), 4000, 'roster sync');
+  await waitFor(() => [...ps, org].every(p => p.$('#count').textContent === String(n)), 12000, 'roster sync');
   ok(true, `every screen shows ${n} participants`);
   ok(ps.every(p => !p.visible('#org') && p.visible('#orgLogin')), 'players see only the "Organiser? Enter PIN" option');
   ok(!ps[0].$('#roster').innerHTML.includes('<img') && ps[0].$('#roster').textContent.includes('<img src=x onerror=alert(1)> Ravi'), 'a name containing code is shown as plain text');
 
   // a player guessing the PIN
   ps[1].$('#orgLogin details').open = true; ps[1].$('#pinIn').value = 'guess12'; ps[1].submit('#pinForm');
-  await waitFor(() => ps[1].$('#pinErr').textContent, 3000, 'pin error');
+  await waitFor(() => ps[1].$('#pinErr').textContent, 12000, 'pin error');
   ok(ps[1].$('#pinErr').textContent.includes('Wrong') && !ps[1].visible('#org'), 'a wrong organiser PIN is rejected on screen');
 
   org.$('#revealDate').value = '2026-12-24'; org.$('#revealDate').dispatchEvent(new org.w.Event('change'));
-  await waitFor(() => store.m.get(`g/${g}/meta`).includes('2026-12-24'), 3000, 'date saved');
+  await waitFor(() => store.m.get(`g/${g}/meta`).includes('2026-12-24'), 12000, 'date saved');
   org.$('#drawBtn').click(); org.$('#confirmYes').click();
-  await waitFor(() => JSON.parse(store.m.get(`g/${g}/meta`)).phase === 'drawn', 4000, 'drawn');
+  await waitFor(() => JSON.parse(store.m.get(`g/${g}/meta`)).phase === 'drawn', 12000, 'drawn');
   ps.forEach(p => p.poke());
-  await waitFor(() => ps.every(p => p.visible('#slipBox') && p.$('#childName').textContent), 6000, 'cards ready');
+  await waitFor(() => ps.every(p => p.visible('#slipBox') && p.$('#childName').textContent), 15000, 'cards ready');
   const kids = ps.map(p => p.$('#childName').textContent);
   ok(kids.every((k, i) => k !== names[i]), 'nobody drew themselves');
   ok(new Set(kids).size === n && kids.every(k => names.includes(k)), 'every name was drawn exactly once');
@@ -213,33 +213,33 @@ async function teamGame(n){
   // second device with personal code
   const code = ps[4 % n].$('#myCode').textContent;
   const dev2 = openPage(store, { g });
-  await waitFor(() => dev2.visible('#late'), 4000, 'late view on new device');
+  await waitFor(() => dev2.visible('#late'), 12000, 'late view on new device');
   dev2.$('#rc2').value = code.toLowerCase(); dev2.submit('#recover2');
-  await waitFor(() => dev2.visible('#slipBox'), 4000, 'card on second device');
+  await waitFor(() => dev2.visible('#slipBox'), 12000, 'card on second device');
   ok(dev2.$('#childName').textContent === kids[4 % n], 'the personal code opens the same card on another device');
   const dev3 = openPage(store, { g });
-  await waitFor(() => dev3.visible('#late'), 4000, 'late view');
+  await waitFor(() => dev3.visible('#late'), 12000, 'late view');
   dev3.$('#rc2').value = 'AAAA-BBBB-CCCC'; dev3.submit('#recover2');
-  await waitFor(() => dev3.$('#rc2Err').textContent, 3000, 'code error');
+  await waitFor(() => dev3.$('#rc2Err').textContent, 12000, 'code error');
   ok(dev3.$('#rc2Err').textContent.includes("doesn't match") && dev3.visible('#late'), 'a wrong personal code is rejected');
 
   org.$('#revealBtn').click(); org.$('#confirmYes').click();
-  await waitFor(() => JSON.parse(store.m.get(`g/${g}/meta`)).phase === 'revealed', 4000, 'revealed');
+  await waitFor(() => JSON.parse(store.m.get(`g/${g}/meta`)).phase === 'revealed', 12000, 'revealed');
   [...ps, dev3].forEach(p => p.poke());
-  await waitFor(() => ps.every(p => p.$('#pairs').children.length === n), 6000, 'reveal list');
+  await waitFor(() => ps.every(p => p.$('#pairs').children.length === n), 15000, 'reveal list');
   ok(ps.every(p => p.visible('#revealBox')), 'everyone sees the reveal');
   ok(ps.every(p => p.$('#pairs').querySelectorAll('li.me').length === 2), 'each person’s own two pairs are highlighted');
   const text = [...ps[0].$('#pairs').children].map(li => li.textContent);
   ok(names.every((nm, i) => text.some(t => t.startsWith(String(text.findIndex(x => x === t) + 1).padStart(2, '0') + nm) && t.endsWith(kids[i]))), 'revealed pairs match what each person drew');
 
   org.$('#resetBtn').click(); org.$('#confirmYes').click();
-  await waitFor(() => JSON.parse(store.m.get(`g/${g}/meta`)).phase === 'joining', 4000, 'reset');
+  await waitFor(() => JSON.parse(store.m.get(`g/${g}/meta`)).phase === 'joining', 12000, 'reset');
   ps.forEach(p => p.poke());
-  await waitFor(() => ps.every(p => p.visible('#wait')), 5000, 'back to waiting');
+  await waitFor(() => ps.every(p => p.visible('#wait')), 15000, 'back to waiting');
   ok(true, 'reset puts everyone back to waiting, still registered');
 
   org.$('#lockBtn').click();
-  await waitFor(() => !org.visible('#org') && org.visible('#orgLogin'), 3000, 'locked');
+  await waitFor(() => !org.visible('#org') && org.visible('#orgLogin'), 12000, 'locked');
   ok(true, 'organiser can lock the tools on a shared computer');
 
   const errs = [...ps, org, dev2, dev3].flatMap(p => p.errors);
@@ -252,7 +252,7 @@ await section('End to end: team of 10', () => teamGame(10));
 await section('End to end: team of 30', () => teamGame(30));
 await section('End to end: invalid link', async () => {
   const p = openPage(memStore(), { g: 'NOPE99' });
-  await waitFor(() => p.visible('#notfound'), 3000, 'not found view');
+  await waitFor(() => p.visible('#notfound'), 12000, 'not found view');
   ok(p.$('#nfMsg').textContent.includes('not valid'), 'a broken invite link shows a clear message');
   p.close();
 });

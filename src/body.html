@@ -1,0 +1,411 @@
+<main class="wrap">
+  <section class="panel">
+    <div id="loading" class="loader"><div class="bar"></div><span class="mute">Loading the game</span></div>
+
+    <form id="create" class="view" hidden>
+      <div class="eyebrow">For the organiser</div>
+      <h2>Start a Chris Ma Chris for your team</h2>
+      <p class="mute">Create the game, then send the invite link to your team. Players don't need this page: they join from your link.</p>
+      <label for="gname">Game name</label>
+      <input id="gname" maxlength="60" placeholder="e.g. Design team Chris Ma Chris 2026">
+      <label for="gpin">Organiser PIN <span>(at least 6 characters, keep it private)</span></label>
+      <input id="gpin" type="password" autocomplete="new-password" minlength="6" required>
+      <label for="gpin2">Confirm PIN</label>
+      <input id="gpin2" type="password" autocomplete="new-password" minlength="6" required>
+      <div class="row"><button type="submit" class="accent" id="createBtn">Create game</button></div>
+      <p class="err" id="createErr"></p>
+    </form>
+
+    <div id="notfound" class="view" hidden>
+      <h2>This game link isn't valid</h2>
+      <p class="mute" id="nfMsg">Check the link with your organiser.</p>
+      <div class="row"><a class="btnlink" href="./">Start a new game instead</a></div>
+    </div>
+
+    <div id="joinWrap" class="view" hidden>
+      <form id="join">
+        <div class="eyebrow">Step 1</div>
+        <h2 id="joinTitle">Add your name</h2>
+        <p class="mute">Your Chris Ma will see your name and the gift hints you add here.</p>
+        <label for="nm">Full name</label>
+        <input id="nm" maxlength="40" autocomplete="name" required>
+        <label for="lk">Gift hints <span>(optional)</span></label>
+        <textarea id="lk" maxlength="300" placeholder="Coffee, books, desk plants, dark chocolate…"></textarea>
+        <div class="row"><button type="submit" class="accent" id="joinBtn">Join the exchange</button><button type="button" class="ghost" id="cancelEdit" hidden>Cancel</button></div>
+        <p class="err" id="joinErr"></p>
+      </form>
+      <details class="recover" id="recoverBox">
+        <summary>Already joined on another device?</summary>
+        <form id="recover">
+          <label for="rc">Your personal code</label>
+          <input id="rc" maxlength="20" autocomplete="off" placeholder="XXXX-XXXX-XXXX" style="text-transform:uppercase">
+          <div class="row"><button type="submit" id="rcBtn">Continue</button></div>
+          <p class="err" id="rcErr"></p>
+        </form>
+      </details>
+    </div>
+
+    <div id="wait" class="view" hidden>
+      <div class="eyebrow">You're registered</div>
+      <h2>Thanks, <span id="wName"></span></h2>
+      <div class="waitbox"><span class="pulse"></span><div><b>Waiting for the draw</b><br><span class="mute">The organiser will draw names once everyone has joined. Come back to this page then to open your card.</span></div></div>
+      <dl class="kv"><div><dt>Your name</dt><dd id="kvName"></dd></div><div><dt>Gift hints</dt><dd id="kvHints"></dd></div></dl>
+      <div class="row"><button type="button" class="ghost" id="editMe">Edit details</button></div>
+    </div>
+
+    <div id="late" class="view" hidden>
+      <h2>Names have been drawn</h2>
+      <p class="mute">You weren't registered before the draw. If you joined on another device, use your personal code. Otherwise ask the organiser to reset the game.</p>
+      <form id="recover2" class="row">
+        <input id="rc2" maxlength="20" autocomplete="off" placeholder="Personal code" style="max-width:220px;text-transform:uppercase">
+        <button type="submit">Use my code</button>
+      </form>
+      <p class="err" id="rc2Err"></p>
+    </div>
+
+    <div id="slipBox" class="view" hidden>
+      <div class="eyebrow">Step 2 · Confidential</div>
+      <h2>Your Chris Child</h2>
+      <p class="mute">Make sure no one can see your screen, then open the card.</p>
+      <div class="flip" id="flip" role="button" tabindex="0" aria-label="Open my card">
+        <div class="flipin">
+          <div class="face front"><span class="seal">CM</span><div><div class="t">Sealed card</div><div class="s" id="tapTxt">Click to open</div></div>
+            <svg class="bow" viewBox="0 0 90 60" aria-hidden="true"><path d="M45 26C30 2 4 8 12 24c6 10 33 8 33 2zm0 0c15-24 41-18 33-2-6 10-33 8-33 2z" fill="#e2334d"/><path d="M41 30l-12 26M49 30l12 26" stroke="#c8102e" stroke-width="8" stroke-linecap="round"/><circle cx="45" cy="27" r="7" fill="#a00c24"/></svg>
+            <span class="sheen"></span></div>
+          <div class="face back"><div class="lbl">You are the Chris Ma of</div><div><div class="childname" id="childName"></div><div class="likes" id="childLikes"></div></div><div class="lbl">Keep this confidential</div></div>
+        </div>
+      </div>
+      <div class="row"><button type="button" class="accent" id="toggleSlip">Open card</button></div>
+      <div class="countdown" id="countdown" hidden></div>
+      <p class="mute" id="revealOn1"></p>
+    </div>
+
+    <div id="revealBox" class="view" hidden>
+      <div class="eyebrow">Step 3 · Reveal</div>
+      <h2>Who had whom</h2>
+      <ol class="pairs" id="pairs"></ol>
+      <p class="mute pending" id="pending"></p>
+    </div>
+
+    <div class="codebox" id="codeBox" hidden>
+      <div><b>Your personal code</b><br><span class="mute">Save it to open your card on another phone or laptop.</span></div>
+      <code id="myCode"></code>
+      <button type="button" class="ghost" id="copyCode">Copy</button>
+    </div>
+  </section>
+
+  <aside id="side" hidden>
+    <h3>Participants <span class="num" id="count">0</span></h3>
+    <ul class="roster" id="roster"></ul>
+    <p class="empty" id="rosterEmpty">No one has joined yet.</p>
+
+    <section class="org" id="orgLogin">
+      <details>
+        <summary>Organiser? Enter your PIN</summary>
+        <form id="pinForm" class="row">
+          <input id="pinIn" type="password" autocomplete="current-password" placeholder="Organiser PIN" style="max-width:220px">
+          <button type="submit">Unlock</button>
+        </form>
+        <p class="err" id="pinErr"></p>
+      </details>
+    </section>
+
+    <section class="org" id="org" hidden>
+      <div class="eyebrow">Organiser only</div>
+      <h3>Manage the exchange</h3>
+      <p class="mute" id="orgMsg"></p>
+      <label for="invite">Invite link for your team</label>
+      <div class="invite"><input id="invite" readonly><button type="button" class="accent" id="copyInvite">Copy</button></div>
+      <label for="revealDate">Reveal date</label>
+      <input id="revealDate" type="date">
+      <div class="row">
+        <button type="button" id="drawBtn">Draw names</button>
+        <button type="button" class="accent" id="revealBtn">Reveal all</button>
+      </div>
+      <div class="row"><button type="button" class="ghost" id="resetBtn">Reset game</button><button type="button" class="ghost" id="lockBtn">Lock organiser tools</button></div>
+      <div class="confirm" id="confirmBox" hidden>
+        <p id="confirmText"></p>
+        <div class="row"><button type="button" class="accent" id="confirmYes">Confirm</button><button type="button" class="ghost" id="confirmNo">Cancel</button></div>
+      </div>
+      <p class="err" id="orgErr"></p>
+    </section>
+  </aside>
+</main>
+
+<footer><div class="wrap"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 7V5a4 4 0 018 0v2" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="2" y="7" width="12" height="8" rx="1.5" fill="currentColor"/></svg>Matches are kept on the server and each person can only open their own, not even the organiser can see them before the reveal. The draw forms a single loop, so no one is matched with themselves.</div></footer>
+<div id="shuffle" aria-hidden="true"><div><div class="deck"><div class="env" style="--i:0;--d:0.5"></div><div class="env" style="--i:1;--d:-1"></div><div class="env" style="--i:2;--d:1.5"></div><div class="env" style="--i:3;--d:-0.5"></div><div class="env" style="--i:4;--d:1"></div></div><h2 id="shufT">Shuffling the names</h2><p id="shufS">Drawing a Chris Child for everyone</p></div></div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const show = (id, on) => { $(id).hidden = !on; };
+const initials = n => esc(String(n || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase() || '?');
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const norm = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+const fmtCode = c => (c.match(/.{1,4}/g) || []).join('-');
+
+/* light snowfall in the header */
+{
+  const cv = $('#snow'), cx = cv.getContext('2d'), host = cv.parentElement;
+  let W = 0, H = 0; const fl = [];
+  const size = () => { W = cv.width = host.clientWidth; H = cv.height = host.clientHeight; };
+  new ResizeObserver(size).observe(host); size();
+  for (let i = 0; i < Math.min(70, Math.round(W / 18)); i++) fl.push({x:Math.random()*W, y:Math.random()*H, r:Math.random()*1.8+.6, s:Math.random()*.4+.2, w:Math.random()*6, a:Math.random()*.5+.35});
+  const tick = () => {
+    if (!document.hidden && cx){
+      cx.clearRect(0, 0, W, H);
+      for (const f of fl){
+        f.y += f.s; f.w += .008; f.x += Math.sin(f.w) * .3;
+        if (f.y > H + 4){ f.y = -4; f.x = Math.random() * W; }
+        cx.globalAlpha = f.a; cx.fillStyle = '#ffffff'; cx.beginPath(); cx.arc(f.x, f.y, f.r, 0, 6.283); cx.fill();
+      }
+    }
+    requestAnimationFrame(tick);
+  };
+  if (!calm) tick();
+}
+
+/* gold sparkle */
+const sparkle = (() => {
+  const cv = document.createElement('canvas'); cv.id = 'spark'; document.body.appendChild(cv);
+  const cx = cv.getContext('2d'); let ps = [], on = false;
+  const cols = ['#d8ae5a', '#f3d991', '#fff3cf', '#c8102e'];
+  const star = (x, y, r) => { cx.beginPath(); for (let i = 0; i < 8; i++){ const a = i * Math.PI / 4, rr = i % 2 ? r * .35 : r; cx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } cx.closePath(); cx.fill(); };
+  const loop = () => {
+    cx.clearRect(0, 0, cv.width, cv.height);
+    ps = ps.filter(p => p.l > 0);
+    for (const p of ps){ p.x += p.vx; p.y += p.vy; p.vy += .06; p.vx *= .97; p.l--; cx.globalAlpha = Math.min(1, p.l / 40); cx.fillStyle = p.c; star(p.x, p.y, p.r * (p.l % 20 < 10 ? 1 : .7)); }
+    if (ps.length) requestAnimationFrame(loop); else { on = false; cx.clearRect(0, 0, cv.width, cv.height); }
+  };
+  return (x, y, n = 46) => {
+    if (calm || !cx) return;
+    cv.width = innerWidth; cv.height = innerHeight;
+    for (let i = 0; i < n; i++){ const a = Math.random() * 6.283, sp = Math.random() * 4 + 1.2; ps.push({x, y, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp - 1.5, r:Math.random()*4+2.5, c:cols[i % cols.length], l:70 + Math.random()*40}); }
+    if (!on){ on = true; loop(); }
+  };
+})();
+
+const shuffleShow = then => {
+  const o = $('#shuffle');
+  if (calm){ then && then(); return; }
+  $('#shufT').textContent = 'Shuffling the names'; $('#shufS').textContent = 'Drawing a Chris Child for everyone';
+  o.classList.remove('on'); void o.offsetWidth; o.classList.add('on');
+  setTimeout(() => { $('#shufT').textContent = 'Your card is ready'; $('#shufS').textContent = 'Open it when no one is looking'; }, 2000);
+  setTimeout(() => { o.classList.remove('on'); then && then(); }, 3200);
+};
+
+let toastT;
+const toast = msg => { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 3200); };
+
+/* ---------- data ---------- */
+const G = norm(new URLSearchParams(location.search).get('g'));
+const LS = { get(k){ try { return localStorage.getItem(k); } catch { return null; } }, set(k, v){ try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch {} } };
+let token = LS.get('cmc:t:' + G) || '', pin = LS.get('cmc:pin:' + G) || '';
+let S = null, editing = false, slipOpen = false, pendingAction = null, lastCount = -1, rosterKey = '', pairsKey = '', revealedShown = -1, prevPhase = null, busy = false;
+
+async function api(path, body){
+  const h = { 'content-type': 'application/json' };
+  if (token) h['x-token'] = token;
+  if (pin) h['x-pin'] = pin;
+  let r;
+  try { r = await fetch('/api/' + path, body ? { method: 'POST', headers: h, body: JSON.stringify({ g: G, ...body }) } : { headers: h, cache: 'no-store' }); }
+  catch { throw new Error('Network problem. Check your connection and try again.'); }
+  let d = {}; try { d = await r.json(); } catch {}
+  if (!r.ok){ const e = new Error(d.error || 'Something went wrong. Please try again.'); e.status = r.status; throw e; }
+  return d;
+}
+
+async function refresh(){
+  if (!G || busy) return;
+  busy = true;
+  try {
+    const d = await api('state?g=' + encodeURIComponent(G));
+    if (d.pinError && pin){ pin = ''; LS.set('cmc:pin:' + G, ''); if (S) toast(d.pinError === 'locked' ? 'Organiser tools locked for 10 minutes after wrong PINs.' : 'Organiser PIN no longer valid.'); }
+    const was = prevPhase; S = d; prevPhase = d.phase;
+    if (d.phase === 'joining'){ slipOpen = false; }
+    if (was && was !== d.phase){
+      editing = false;
+      if (d.phase === 'drawn') shuffleShow(() => toast(d.child ? 'Names have been drawn. Your card is ready.' : 'Names have been drawn.'));
+      if (d.phase === 'revealed') toast('All matches are now revealed.');
+    }
+    render();
+  } catch (e){
+    if (e.status === 404){ show('#loading', false); $('#nfMsg').textContent = e.message; show('#notfound', true); stopPoll(); }
+    else if (!S){ show('#loading', false); toast(e.message); }
+  } finally { busy = false; }
+}
+let pollT = null;
+const startPoll = () => { if (!pollT) pollT = setInterval(() => { if (!document.hidden) refresh(); }, 5000); };
+const stopPoll = () => { clearInterval(pollT); pollT = null; };
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+
+function countdown(){
+  const box = $('#countdown');
+  if (!S || !S.revealOn || S.phase !== 'drawn'){ box.hidden = true; return; }
+  const t = new Date(S.revealOn + 'T00:00').getTime() - Date.now();
+  if (t <= 0){ box.hidden = true; return; }
+  const d = Math.floor(t / 864e5), h = Math.floor(t / 36e5) % 24, m = Math.floor(t / 6e4) % 60;
+  box.innerHTML = [[d,'Days'],[h,'Hours'],[m,'Minutes']].map(([v,l]) => `<div><b>${v}</b><small>${l}</small></div>`).join('');
+  box.hidden = false;
+}
+setInterval(countdown, 30000);
+
+function render(){
+  if (!S) return;
+  show('#loading', false); show('#side', true);
+  const p = S.phase, order = ['joining','drawn','revealed'], pi = order.indexOf(p);
+  document.querySelectorAll('#steps li').forEach(li => { const i = order.indexOf(li.dataset.p); li.classList.toggle('on', i === pi); li.classList.toggle('done', i < pi); });
+  const mine = S.me;
+  document.title = S.name + ' · Chris Ma Chris';
+
+  const list = S.players;
+  $('#count').textContent = list.length;
+  if (lastCount !== -1 && list.length !== lastCount){ const b = $('#count'); b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); }
+  lastCount = list.length;
+  $('#topStatus').innerHTML = `${esc(S.name)} · <b>${list.length}</b> participant${list.length === 1 ? '' : 's'}`;
+  show('#rosterEmpty', !list.length);
+  const rk = JSON.stringify([list, mine && mine.id, S.isAdmin, p]);
+  if (rk !== rosterKey){
+    rosterKey = rk;
+    $('#roster').innerHTML = list.map((pl, i) => `<li style="--i:${i}" class="${mine && pl.id === mine.id ? 'you' : ''}"><span class="av">${initials(pl.name)}</span><span class="who"><b>${esc(pl.name)}</b><small>${mine && pl.id === mine.id ? 'You' : 'Registered'}</small></span>${S.isAdmin && p === 'joining' ? `<button type="button" class="ghost" data-rm="${esc(pl.id)}" data-nm="${esc(pl.name)}">Remove</button>` : ''}</li>`).join('');
+  }
+
+  const view = p === 'joining' ? ((!mine || editing) ? 'join' : 'wait') : (p === 'drawn' ? (mine && S.child ? 'slip' : 'late') : 'reveal');
+  show('#joinWrap', view === 'join'); show('#wait', view === 'wait'); show('#late', view === 'late'); show('#slipBox', view === 'slip'); show('#revealBox', view === 'reveal');
+  show('#recoverBox', !mine);
+  show('#cancelEdit', !!mine && editing);
+  $('#joinTitle').textContent = mine ? 'Edit your details' : 'Add your name';
+  $('#joinBtn').textContent = mine ? 'Save changes' : 'Join the exchange';
+  show('#codeBox', !!mine && !!token);
+  $('#myCode').textContent = fmtCode(token);
+  if (mine){
+    $('#wName').textContent = mine.name.split(/\s+/)[0];
+    $('#kvName').textContent = mine.name;
+    $('#kvHints').textContent = mine.likes || 'None added';
+  }
+
+  const child = S.child;
+  $('#childName').textContent = child ? child.name : '';
+  const lk = $('#childLikes'); lk.textContent = '';
+  if (child){ const b = document.createElement('b'); b.textContent = 'Gift hints: '; lk.append(b, child.likes || 'None given'); }
+  $('#flip').classList.toggle('open', slipOpen);
+  $('#toggleSlip').textContent = slipOpen ? 'Close card' : 'Open card';
+  $('#toggleSlip').disabled = !child;
+  const rd = S.revealOn ? new Date(S.revealOn + 'T00:00').toLocaleDateString(undefined, {weekday:'long', day:'numeric', month:'long'}) : '';
+  $('#revealOn1').textContent = rd ? 'Reveal on ' + rd + '.' : 'Keep it confidential until reveal day.';
+  countdown();
+
+  if (p === 'revealed'){
+    const rs = S.pairs || [];
+    const pk = JSON.stringify(rs);
+    if (pk !== pairsKey){
+      pairsKey = pk;
+      $('#pairs').innerHTML = rs.map((r, i) => `<li style="--i:${i}" class="${r.mine ? 'me' : ''}"><span class="n">${String(i + 1).padStart(2, '0')}</span><span class="a">${esc(r.from)}</span><svg class="arr" viewBox="0 0 28 14" aria-label="is Chris Ma of"><path d="M0 7h24M18 1l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg><span>${esc(r.to)}</span></li>`).join('');
+    }
+    $('#pending').textContent = 'All matches revealed. Season’s greetings from the team.';
+    if (revealedShown !== S.round){ revealedShown = S.round; setTimeout(() => { sparkle(innerWidth * .3, innerHeight * .35, 40); setTimeout(() => sparkle(innerWidth * .7, innerHeight * .35, 40), 350); }, 300); }
+  }
+
+  show('#org', S.isAdmin); show('#orgLogin', !S.isAdmin);
+  if (S.isAdmin){
+    $('#invite').value = location.origin + location.pathname + '?g=' + G;
+    $('#drawBtn').disabled = p !== 'joining' || list.length < 3;
+    $('#revealBtn').disabled = p !== 'drawn';
+    if (document.activeElement !== $('#revealDate')) $('#revealDate').value = S.revealOn || '';
+    $('#orgMsg').textContent = p === 'joining' ? (list.length < 3 ? `At least 3 participants are needed to draw. ${list.length} so far.` : `${list.length} participants registered. Draw once everyone has joined.`)
+      : p === 'drawn' ? 'Names are drawn. Use Reveal all on the final day.' : 'Revealed. Reset to run another round.';
+  }
+}
+
+/* ---------- actions ---------- */
+async function join(ev){
+  ev.preventDefault();
+  const name = $('#nm').value.trim(), likes = $('#lk').value.trim();
+  if (!name){ $('#joinErr').textContent = 'Please enter your name.'; return; }
+  $('#joinBtn').disabled = true; $('#joinErr').textContent = '';
+  const isNew = !(S && S.me);
+  try {
+    const d = await api('join', { name, likes });
+    token = d.token; LS.set('cmc:t:' + G, token);
+    editing = false;
+    toast(isNew ? 'You have joined the exchange' : 'Details saved');
+    await refresh();
+  } catch (e){ $('#joinErr').textContent = e.message; }
+  $('#joinBtn').disabled = false;
+}
+async function useCode(code, errEl){
+  const c = norm(code);
+  $(errEl).textContent = '';
+  if (c.length < 8){ $(errEl).textContent = 'Please enter your full personal code.'; return; }
+  const old = token; token = c;
+  await refresh();
+  if (S && S.me){ LS.set('cmc:t:' + G, token); toast('Welcome back, ' + S.me.name.split(/\s+/)[0]); }
+  else { token = old; $(errEl).textContent = "That code doesn't match anyone in this game."; await refresh(); }
+}
+async function admin(action, extra = {}){
+  $('#orgErr').textContent = '';
+  try { const d = await api('admin', { action, ...extra }); await refresh(); return d; }
+  catch (e){ $('#orgErr').textContent = e.message; if (e.status === 403){ pin = ''; LS.set('cmc:pin:' + G, ''); await refresh(); } }
+}
+function ask(text, fn){ pendingAction = fn; $('#confirmText').textContent = text; show('#confirmBox', true); }
+async function copy(text, okMsg){
+  try { await navigator.clipboard.writeText(text); toast(okMsg); }
+  catch { toast('Copy failed. Select the text and copy it manually.'); }
+}
+
+$('#create').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const name = $('#gname').value.trim(), p1 = $('#gpin').value, p2 = $('#gpin2').value;
+  $('#createErr').textContent = '';
+  if (p1.length < 6){ $('#createErr').textContent = 'The PIN must be at least 6 characters.'; return; }
+  if (p1 !== p2){ $('#createErr').textContent = "The two PINs don't match."; return; }
+  $('#createBtn').disabled = true;
+  try {
+    const d = await api('create', { name, pin: p1 });
+    LS.set('cmc:pin:' + d.g, p1);
+    location.href = location.pathname + '?g=' + d.g;
+  } catch (e){ $('#createErr').textContent = e.message; $('#createBtn').disabled = false; }
+});
+$('#join').addEventListener('submit', join);
+$('#recover').addEventListener('submit', ev => { ev.preventDefault(); useCode($('#rc').value, '#rcErr'); });
+$('#recover2').addEventListener('submit', ev => { ev.preventDefault(); useCode($('#rc2').value, '#rc2Err'); });
+$('#editMe').addEventListener('click', () => { const m = S.me; $('#nm').value = m.name || ''; $('#lk').value = m.likes || ''; editing = true; render(); $('#nm').focus(); });
+$('#cancelEdit').addEventListener('click', () => { editing = false; render(); });
+const toggleSlip = () => {
+  if (!S || !S.child) return;
+  slipOpen = !slipOpen; render();
+  if (slipOpen) setTimeout(() => { const r = $('#flip').getBoundingClientRect(); sparkle(r.left + r.width / 2, r.top + r.height / 2); }, 520);
+};
+$('#toggleSlip').addEventListener('click', toggleSlip);
+$('#flip').addEventListener('click', toggleSlip);
+$('#flip').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); toggleSlip(); } });
+$('#copyCode').addEventListener('click', () => copy(fmtCode(token), 'Personal code copied'));
+$('#copyInvite').addEventListener('click', () => copy($('#invite').value, 'Invite link copied'));
+$('#pinForm').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  $('#pinErr').textContent = '';
+  const old = pin; pin = $('#pinIn').value;
+  try { await api('admin', { action: 'verify' }); LS.set('cmc:pin:' + G, pin); $('#pinIn').value = ''; toast('Organiser tools unlocked'); await refresh(); }
+  catch (e){ pin = old; $('#pinErr').textContent = e.message; }
+});
+$('#lockBtn').addEventListener('click', async () => { pin = ''; LS.set('cmc:pin:' + G, ''); await refresh(); toast('Organiser tools locked on this device'); });
+$('#roster').addEventListener('click', e => {
+  const id = e.target.dataset && e.target.dataset.rm; if (!id) return;
+  ask(`Remove ${e.target.dataset.nm || 'this participant'} from the exchange?`, () => admin('remove', { id }));
+});
+$('#drawBtn').addEventListener('click', () => ask(`Draw names for all ${S.players.length} participants? Joining closes after the draw.`, () => admin('draw')));
+$('#revealBtn').addEventListener('click', () => ask('Reveal all matches to every participant now?', () => admin('reveal')));
+$('#resetBtn').addEventListener('click', () => ask('Reset the game? All current matches are discarded. Participants remain registered.', () => admin('reset')));
+$('#confirmYes').addEventListener('click', async () => { show('#confirmBox', false); const f = pendingAction; pendingAction = null; if (f) await f(); });
+$('#confirmNo').addEventListener('click', () => { pendingAction = null; show('#confirmBox', false); });
+$('#revealDate').addEventListener('change', async e => { const d = await admin('date', { revealOn: e.target.value }); if (d) toast('Reveal date saved'); });
+
+/* ---------- start ---------- */
+if (!G){ show('#loading', false); show('#create', true); }
+else { refresh(); startPoll(); }
+}
+</script>
+</body>
+</html>

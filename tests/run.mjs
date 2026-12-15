@@ -1,0 +1,262 @@
+// Tests for the Netlify version: unit tests of the API, then end-to-end runs of the real page
+// for a whole team, with fetch wired to the real API handler and an in-memory store.
+import { JSDOM, VirtualConsole } from 'jsdom';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { createHandler, drawLoop, MAX_PLAYERS } from '../netlify/lib/core.mjs';
+
+const HTML = readFileSync(fileURLToPath(new URL('../public/index.html', import.meta.url)), 'utf8');
+const BASE = 'https://cmc.test/';
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function waitFor(fn, ms = 5000, what = 'condition'){
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms){ try { if (await fn()) return; } catch {} await sleep(15); }
+  throw new Error('Timed out waiting for ' + what);
+}
+let pass = 0, fail = 0; const failures = [];
+function ok(cond, name){ if (cond){ pass++; console.log('  ✓ ' + name); } else { fail++; failures.push(name); console.log('  ✗ ' + name); } }
+async function section(name, fn){ console.log('\n' + name); try { await fn(); } catch (e){ fail++; failures.push(name + ': ' + e.message); console.log('  ✗ ' + name + ' crashed: ' + e.message); } }
+
+function memStore(){
+  const m = new Map();
+  return { m,
+    get: async (k) => m.has(k) ? JSON.parse(m.get(k)) : null,
+    setJSON: async (k, v) => { m.set(k, JSON.stringify(v)); },
+    delete: async (k) => { m.delete(k); },
+    list: async ({ prefix }) => ({ blobs: [...m.keys()].filter(k => k.startsWith(prefix)).map(key => ({ key })) })
+  };
+}
+function client(){
+  const store = memStore(); const h = createHandler(() => store);
+  const call = async (path, { body, token, pin } = {}) => {
+    const headers = { 'content-type': 'application/json' };
+    if (token) headers['x-token'] = token; if (pin) headers['x-pin'] = pin;
+    const r = await h(new Request(BASE + 'api/' + path, body ? { method: 'POST', headers, body: JSON.stringify(body) } : { headers }));
+    return { status: r.status, data: await r.json() };
+  };
+  return { store, h, call };
+}
+
+/* ======================= unit tests ======================= */
+await section('Draw algorithm (2,800 random draws)', async () => {
+  let bad = 0;
+  for (let n = 3; n <= 30; n++) for (let t = 0; t < 100; t++){
+    const ids = Array.from({ length: n }, (_, i) => 'p' + i), m = drawLoop(ids);
+    const vals = Object.values(m);
+    if (Object.keys(m).length !== n || new Set(vals).size !== n || ids.some(i => m[i] === i || !ids.includes(m[i]))) bad++;
+    let c = ids[0], k = 0; do { c = m[c]; k++; } while (c !== ids[0] && k <= n); if (k !== n) bad++;
+  }
+  ok(bad === 0, 'every draw: everyone gives once, receives once, never themselves, one single loop');
+  const firstGets = {}; for (let t = 0; t < 3000; t++){ const m = drawLoop(['a','b','c','d']); firstGets[m.a] = (firstGets[m.a] || 0) + 1; }
+  ok(Object.keys(firstGets).length === 3 && Object.values(firstGets).every(v => v > 800), 'draw is fair: each possible match happens roughly equally often');
+});
+
+await section('API: creating a game', async () => {
+  const { call } = client();
+  ok((await call('create', { body: { name: 'T', pin: '123' } })).status === 400, 'a PIN shorter than 6 characters is refused');
+  const r = await call('create', { body: { name: '  Design team  ', pin: 'secret1' } });
+  ok(r.status === 200 && /^[A-Z0-9]{6}$/.test(r.data.g), 'creating a game returns a 6-character code');
+  const s = await call('state?g=' + r.data.g);
+  ok(s.data.name === 'Design team' && s.data.phase === 'joining' && s.data.players.length === 0, 'new game starts empty, in the joining phase');
+  ok((await call('state?g=ZZZZZZ')).status === 404, 'an unknown game code gives a clear "not valid" error');
+  ok((await call('state?g=' + r.data.g.toLowerCase())).status === 200, 'game codes work in lower case too');
+});
+
+await section('API: joining and privacy', async () => {
+  const { call, store } = client();
+  const g = (await call('create', { body: { pin: 'secret1' } })).data.g;
+  ok((await call('join', { body: { g, name: '   ' } })).status === 400, 'a blank name is refused');
+  const a = (await call('join', { body: { g, name: 'Asha\u0000 <b>R</b>', likes: 'tea' } })).data;
+  ok(a.token && a.me.name === 'Asha <b>R</b>', 'joining returns a personal code; control characters are stripped');
+  const a2 = (await call('join', { body: { g, name: 'Asha R', likes: 'coffee' }, token: a.token })).data;
+  const st = await call('state?g=' + g, { token: a.token });
+  ok(a2.me.id === a.me.id && st.data.players.length === 1 && st.data.me.likes === 'coffee', 'editing with your code updates you without making a duplicate');
+  ok(!JSON.stringify(st.data.players).includes('coffee') && !JSON.stringify(st.data.players).includes('token'), 'the public list shows names only: no hints or codes');
+  ok(![...store.m.values()].some(v => v.includes(a.token)), 'personal codes are never stored in plain text');
+  const long = (await call('join', { body: { g, name: 'x'.repeat(500), likes: 'y'.repeat(5000) } })).data.me;
+  ok(long.name.length === 40 && long.likes.length === 300, 'over-long names and hints are trimmed');
+  ok((await call('state?g=' + g, { token: 'WRONGCODE123' })).data.me === null, 'a wrong personal code identifies nobody');
+});
+
+await section('API: organiser controls', async () => {
+  const { call } = client();
+  const g = (await call('create', { body: { pin: 'secret1' } })).data.g;
+  const t = [];
+  for (const n of ['A', 'B']) t.push((await call('join', { body: { g, name: n } })).data.token);
+  ok((await call('admin', { body: { g, pin: 'wrong!!', action: 'draw' } })).status === 403, 'a wrong PIN cannot run organiser actions');
+  ok((await call('admin', { body: { g, action: 'draw' }, token: t[0] })).status === 403, 'a player cannot run organiser actions');
+  ok((await call('admin', { body: { g, pin: 'secret1', action: 'draw' } })).status === 409, 'draw needs at least 3 people');
+  ok((await call('admin', { body: { g, pin: 'secret1', action: 'reveal' } })).status === 409, 'cannot reveal before drawing');
+  t.push((await call('join', { body: { g, name: 'C' } })).data.token);
+  t.push((await call('join', { body: { g, name: 'D' } })).data.token);
+  const dId = (await call('state?g=' + g, { token: t[3] })).data.me.id;
+  ok((await call('admin', { body: { g, pin: 'secret1', action: 'remove', id: dId } })).status === 200 && (await call('state?g=' + g)).data.players.length === 3, 'organiser can remove someone before the draw');
+  ok((await call('admin', { body: { g, pin: 'secret1', action: 'date', revealOn: '2026-12-24' } })).status === 200 && (await call('state?g=' + g)).data.revealOn === '2026-12-24', 'organiser can set the reveal date');
+  ok((await call('admin', { body: { g, pin: 'secret1', action: 'date', revealOn: '<script>' } })).status === 400, 'a malformed date is refused');
+  ok((await call('admin', { body: { g, pin: 'secret1', action: 'draw' } })).status === 200, 'draw succeeds with 3 people');
+  ok((await call('join', { body: { g, name: 'Late' } })).status === 409, 'joining is closed after the draw');
+  ok((await call('admin', { body: { g, pin: 'secret1', action: 'draw' } })).status === 409, 'cannot draw twice without resetting');
+
+  const states = await Promise.all(t.slice(0, 3).map(tk => call('state?g=' + g, { token: tk })));
+  ok(states.every(s => s.data.child && s.data.child.name !== s.data.me.name), 'each player gets a Chris Child who is not themselves');
+  ok(states.every(s => !s.data.pairs), 'nobody, organiser included, sees the full list before the reveal');
+  const org = await call('state?g=' + g, { pin: 'secret1' });
+  ok(org.data.isAdmin && !org.data.child && !org.data.pairs, 'the organiser PIN alone does not reveal anyone’s match');
+
+  await call('admin', { body: { g, pin: 'secret1', action: 'reveal' } });
+  const rv = await call('state?g=' + g, { token: t[0] });
+  ok(rv.data.pairs.length === 3 && rv.data.pairs.filter(p => p.mine).length === 2, 'after reveal everyone sees all pairs, with their own two highlighted');
+  const chain = rv.data.pairs; ok(chain.every((p, i) => p.to === chain[(i + 1) % chain.length].from), 'reveal is shown as one continuous chain');
+  await call('admin', { body: { g, pin: 'secret1', action: 'reset' } });
+  const rs = await call('state?g=' + g, { token: t[0] });
+  ok(rs.data.phase === 'joining' && !rs.data.child && rs.data.players.length === 3, 'reset goes back to joining and keeps everyone');
+});
+
+await section('API: PIN guessing is blocked', async () => {
+  const { call } = client();
+  const g = (await call('create', { body: { pin: 'secret1' } })).data.g;
+  for (let i = 0; i < 8; i++) await call('admin', { body: { g, pin: 'guess' + i, action: 'verify' } });
+  ok((await call('admin', { body: { g, pin: 'secret1', action: 'verify' } })).status === 429, 'after 8 wrong PINs, even the right PIN is locked out for 10 minutes');
+});
+
+await section('API: bad requests', async () => {
+  const { h, call } = client();
+  ok((await h(new Request(BASE + 'api/join', { method: 'POST', body: 'not json' }))).status === 400, 'broken request body is refused');
+  ok((await h(new Request(BASE + 'api/state', { method: 'DELETE' }))).status === 405, 'unsupported methods are refused');
+  ok((await call('nope?g=X')).status === 404, 'unknown routes give 404');
+});
+
+/* ======================= end-to-end tests ======================= */
+function openPage(store, { g, token, pin } = {}){
+  const handler = createHandler(() => store);
+  const vc = new VirtualConsole(); const errors = [];
+  vc.on('jsdomError', e => { if (!/navigation/i.test(e.message)) errors.push(e.message); });
+  const dom = new JSDOM(HTML, {
+    url: BASE + (g ? '?g=' + g : ''), runScripts: 'dangerously', pretendToBeVisual: true, virtualConsole: vc,
+    beforeParse(w){
+      w.matchMedia = () => ({ matches: !process.env.MOTION, addEventListener(){} });
+      w.ResizeObserver = class { observe(){} };
+      w.HTMLCanvasElement.prototype.getContext = () => new Proxy({}, { get: () => () => {}, set: () => true });
+      w.fetch = async (u, o = {}) => { const r = await handler(new Request(new URL(u, BASE), o)); return { ok: r.ok, status: r.status, json: () => r.json() }; };
+      w.navigator.clipboard = { writeText: async t => { w.copied = t; } };
+      if (token) w.localStorage.setItem('cmc:t:' + g, token);
+      if (pin) w.localStorage.setItem('cmc:pin:' + g, pin);
+      w.addEventListener('error', e => errors.push(String(e.message)));
+      w.addEventListener('unhandledrejection', e => errors.push(String(e.reason)));
+    }
+  });
+  const w = dom.window, $ = s => w.document.querySelector(s);
+  const visible = s => { let e = $(s); if (!e) return false; for (; e; e = e.parentElement) if (e.hidden) return false; return true; };
+  const poke = () => w.document.dispatchEvent(new w.Event('visibilitychange'));
+  const submit = f => $(f).dispatchEvent(new w.Event('submit', { cancelable: true, bubbles: true }));
+  return { w, $, visible, poke, submit, errors, close: () => w.close() };
+}
+
+async function teamGame(n){
+  const store = memStore();
+  // organiser uses the landing page
+  const land = openPage(store);
+  await waitFor(() => land.visible('#create'), 3000, 'create form');
+  land.$('#gname').value = 'Team ' + n; land.$('#gpin').value = 'secret9'; land.$('#gpin2').value = 'secret8';
+  land.submit('#create'); await sleep(20);
+  ok(land.$('#createErr').textContent.includes("don't match"), 'create form catches mismatched PINs');
+  land.$('#gpin2').value = 'secret9'; land.submit('#create');
+  await waitFor(() => [...store.m.keys()].some(k => k.endsWith('/meta')), 3000, 'game created');
+  const g = [...store.m.keys()].find(k => k.endsWith('/meta')).split('/')[1];
+  ok(land.w.localStorage.getItem('cmc:pin:' + g) === 'secret9', 'creating a game remembers the organiser on that device');
+  land.close();
+
+  const org = openPage(store, { g, pin: 'secret9' });
+  await waitFor(() => org.visible('#org'), 4000, 'organiser tools');
+  ok(org.$('#invite').value === BASE + '?g=' + g, 'organiser sees the invite link to share');
+  org.$('#copyInvite').click(); await sleep(10);
+  ok(org.w.copied === BASE + '?g=' + g, 'Copy puts the invite link on the clipboard');
+
+  const names = Array.from({ length: n }, (_, i) => i === 2 ? '<img src=x onerror=alert(1)> Ravi' : 'Colleague ' + (i + 1));
+  const ps = [];
+  for (let i = 0; i < n; i++){
+    const p = openPage(store, { g });
+    await waitFor(() => p.visible('#joinWrap'), 4000, 'join form');
+    p.$('#nm').value = names[i]; p.$('#lk').value = 'hint ' + (i + 1);
+    p.submit('#join');
+    await waitFor(() => p.visible('#wait'), 4000, 'waiting view');
+    ps.push(p);
+  }
+  ok(ps.every(p => p.visible('#codeBox') && /^[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(p.$('#myCode').textContent)), `all ${n} joined and each sees a personal code`);
+  ps.forEach(p => p.poke()); org.poke();
+  await waitFor(() => [...ps, org].every(p => p.$('#count').textContent === String(n)), 4000, 'roster sync');
+  ok(true, `every screen shows ${n} participants`);
+  ok(ps.every(p => !p.visible('#org') && p.visible('#orgLogin')), 'players see only the "Organiser? Enter PIN" option');
+  ok(!ps[0].$('#roster').innerHTML.includes('<img') && ps[0].$('#roster').textContent.includes('<img src=x onerror=alert(1)> Ravi'), 'a name containing code is shown as plain text');
+
+  // a player guessing the PIN
+  ps[1].$('#orgLogin details').open = true; ps[1].$('#pinIn').value = 'guess12'; ps[1].submit('#pinForm');
+  await waitFor(() => ps[1].$('#pinErr').textContent, 3000, 'pin error');
+  ok(ps[1].$('#pinErr').textContent.includes('Wrong') && !ps[1].visible('#org'), 'a wrong organiser PIN is rejected on screen');
+
+  org.$('#revealDate').value = '2026-12-24'; org.$('#revealDate').dispatchEvent(new org.w.Event('change'));
+  await waitFor(() => store.m.get(`g/${g}/meta`).includes('2026-12-24'), 3000, 'date saved');
+  org.$('#drawBtn').click(); org.$('#confirmYes').click();
+  await waitFor(() => JSON.parse(store.m.get(`g/${g}/meta`)).phase === 'drawn', 4000, 'drawn');
+  ps.forEach(p => p.poke());
+  await waitFor(() => ps.every(p => p.visible('#slipBox') && p.$('#childName').textContent), 6000, 'cards ready');
+  const kids = ps.map(p => p.$('#childName').textContent);
+  ok(kids.every((k, i) => k !== names[i]), 'nobody drew themselves');
+  ok(new Set(kids).size === n && kids.every(k => names.includes(k)), 'every name was drawn exactly once');
+  ok(ps[0].$('#childLikes').textContent.startsWith('Gift hints: hint'), 'the card shows the Chris Child’s hints');
+  ok(ps[0].$('#revealOn1').textContent.includes('Reveal on'), 'players see the reveal date');
+  ok(!org.visible('#slipBox') && !org.$('#pairs').children.length, 'the organiser’s screen shows no matches');
+
+  ps[0].$('#toggleSlip').click();
+  ok(ps[0].$('#flip').classList.contains('open'), 'Open card flips the card');
+
+  // second device with personal code
+  const code = ps[4 % n].$('#myCode').textContent;
+  const dev2 = openPage(store, { g });
+  await waitFor(() => dev2.visible('#late'), 4000, 'late view on new device');
+  dev2.$('#rc2').value = code.toLowerCase(); dev2.submit('#recover2');
+  await waitFor(() => dev2.visible('#slipBox'), 4000, 'card on second device');
+  ok(dev2.$('#childName').textContent === kids[4 % n], 'the personal code opens the same card on another device');
+  const dev3 = openPage(store, { g });
+  await waitFor(() => dev3.visible('#late'), 4000, 'late view');
+  dev3.$('#rc2').value = 'AAAA-BBBB-CCCC'; dev3.submit('#recover2');
+  await waitFor(() => dev3.$('#rc2Err').textContent, 3000, 'code error');
+  ok(dev3.$('#rc2Err').textContent.includes("doesn't match") && dev3.visible('#late'), 'a wrong personal code is rejected');
+
+  org.$('#revealBtn').click(); org.$('#confirmYes').click();
+  await waitFor(() => JSON.parse(store.m.get(`g/${g}/meta`)).phase === 'revealed', 4000, 'revealed');
+  [...ps, dev3].forEach(p => p.poke());
+  await waitFor(() => ps.every(p => p.$('#pairs').children.length === n), 6000, 'reveal list');
+  ok(ps.every(p => p.visible('#revealBox')), 'everyone sees the reveal');
+  ok(ps.every(p => p.$('#pairs').querySelectorAll('li.me').length === 2), 'each person’s own two pairs are highlighted');
+  const text = [...ps[0].$('#pairs').children].map(li => li.textContent);
+  ok(names.every((nm, i) => text.some(t => t.startsWith(String(text.findIndex(x => x === t) + 1).padStart(2, '0') + nm) && t.endsWith(kids[i]))), 'revealed pairs match what each person drew');
+
+  org.$('#resetBtn').click(); org.$('#confirmYes').click();
+  await waitFor(() => JSON.parse(store.m.get(`g/${g}/meta`)).phase === 'joining', 4000, 'reset');
+  ps.forEach(p => p.poke());
+  await waitFor(() => ps.every(p => p.visible('#wait')), 5000, 'back to waiting');
+  ok(true, 'reset puts everyone back to waiting, still registered');
+
+  org.$('#lockBtn').click();
+  await waitFor(() => !org.visible('#org') && org.visible('#orgLogin'), 3000, 'locked');
+  ok(true, 'organiser can lock the tools on a shared computer');
+
+  const errs = [...ps, org, dev2, dev3].flatMap(p => p.errors);
+  ok(errs.length === 0, 'no script errors on any screen' + (errs.length ? ': ' + errs.slice(0, 2).join(' | ') : ''));
+  [...ps, org, dev2, dev3].forEach(p => p.close());
+}
+
+await section('End to end: team of 3', () => teamGame(3));
+await section('End to end: team of 10', () => teamGame(10));
+await section('End to end: team of 30', () => teamGame(30));
+await section('End to end: invalid link', async () => {
+  const p = openPage(memStore(), { g: 'NOPE99' });
+  await waitFor(() => p.visible('#notfound'), 3000, 'not found view');
+  ok(p.$('#nfMsg').textContent.includes('not valid'), 'a broken invite link shows a clear message');
+  p.close();
+});
+
+console.log(`\n${pass} passed, ${fail} failed`);
+if (fail){ console.log('Failed: ' + failures.join('\n  ')); process.exit(1); }
+process.exit(0);

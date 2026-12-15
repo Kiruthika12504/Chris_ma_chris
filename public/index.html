@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chris Ma Chris</title>
+<meta name="description" content="Chris Ma Chris: a secret gift exchange for your team. Join with your name, get your Chris Child, and find out who had whom on reveal day.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 20 20%22%3E%3Cpath d=%22M10 1l2.4 5.6L18 7.3l-4.3 3.9 1.3 6L10 14.2 5 17.2l1.3-6L2 7.3l5.6-.7z%22 fill=%22%23d8ae5a%22/%3E%3C/svg%3E">
+<meta name="theme-color" content="#08251c">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Condensed:wght@700;800&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0c1411);--ink:light-dark(#14201b,#eef2ee);--mute:light-dark(#5f6b66,#9fb0a8);--line:light-dark(#e3e8e4,#22302a);--soft:light-dark(#f5f7f4,#131e19);--red:#c8102e;--redd:light-dark(#b00e28,#ff5a6e);--pine:#0e3a2c;--pine2:#08251c;--gold:#d8ae5a;--gold2:#f3d991;--on:#fff}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Sofia Sans Condensed","Instrument Sans",sans-serif;font-weight:800;line-height:1.05;margin:0;letter-spacing:-.01em}
+h2{font-size:clamp(28px,4vw,36px)}h3{font-size:22px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+
+/* top bar */
+.top{background:var(--pine2);color:#e9efe9;border-bottom:1px solid #d8ae5a40}
+.top .wrap{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:56px}
+.brand{display:flex;gap:10px;align-items:center;font-weight:700}
+.brand svg{width:18px;height:18px}
+.status{font-size:14px;color:#b9c9c0}
+.status b{color:var(--gold2)}
+
+/* hero */
+.hero{position:relative;overflow:hidden;color:#f4f1e8;background:radial-gradient(900px 500px at 80% 40%,#1a5a43 0,transparent 65%),radial-gradient(700px 400px at 10% 100%,#12493a 0,transparent 70%),var(--pine)}
+.hero::after{content:"";position:absolute;left:0;right:0;bottom:0;height:4px;background:linear-gradient(90deg,var(--red) 0 33%,var(--gold) 33% 66%,var(--red) 66%)}
+#snow{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.hero .wrap{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px;align-items:center;min-height:400px;padding-top:40px;padding-bottom:44px}
+@media(max-width:820px){.hero .wrap{grid-template-columns:minmax(0,1fr);min-height:0;padding-top:30px}}
+.greet{display:inline-flex;gap:8px;align-items:center;font-size:14px;font-weight:600;color:var(--gold2);border:1px solid #d8ae5a66;border-radius:999px;padding:5px 14px}
+.greet svg{width:14px;height:14px}
+.hero h1{font-size:clamp(50px,8vw,100px);line-height:.95;margin-top:16px;color:#fff}
+.hero h1 span{background:linear-gradient(100deg,#b98a35 0%,var(--gold2) 30%,#fff3cf 45%,var(--gold) 60%,#b98a35 100%);background-size:250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:foil 7s linear infinite}
+@keyframes foil{to{background-position:-250% 0}}
+.lede{font-size:18px;color:#c9d6cf;max-width:46ch;margin:16px 0 0}
+.lede b{color:#fff;font-weight:600}
+.art{position:relative;align-self:stretch;min-height:320px}
+.art svg{position:absolute;inset:0;width:100%;height:100%}
+@media(max-width:820px){.art{min-height:260px}}
+.sway{transform-box:view-box;animation:sway 5s ease-in-out infinite}
+.sway.b{animation-duration:6.2s;animation-delay:-2s}.sway.c{animation-duration:5.6s;animation-delay:-4s}
+@keyframes sway{0%,100%{transform:rotate(-2.5deg)}50%{transform:rotate(2.5deg)}}
+.cardfloat{animation:drift 7s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes drift{50%{transform:translateY(-8px) rotate(1deg)}}
+.tw{animation:tw 2.4s ease-in-out infinite}.tw.b{animation-delay:-1.2s}.tw.c{animation-delay:-.6s}
+@keyframes tw{50%{opacity:.25}}
+
+/* steps */
+.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;margin:30px 0 0;padding:0;list-style:none;max-width:520px}
+.steps li{position:relative;padding-top:14px;font-size:14px;color:#9fb5aa;font-weight:600}
+.steps li::before{content:"";position:absolute;top:0;left:0;right:6px;height:3px;background:#ffffff26}
+.steps li::after{content:"";position:absolute;top:0;left:0;height:3px;width:0;background:var(--gold);transition:width .7s cubic-bezier(.2,.8,.2,1)}
+.steps li.done::after,.steps li.on::after{width:calc(100% - 6px)}
+.steps li.on{color:#fff}.steps li.on::after{background:var(--gold2);box-shadow:0 0 12px var(--gold)}
+.steps small{display:block;font-size:12px;font-weight:500}
+
+/* main */
+main.wrap{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:48px;padding-top:40px;padding-bottom:64px;align-items:start}
+@media(max-width:820px){main.wrap{grid-template-columns:minmax(0,1fr);gap:36px}}
+.panel{min-height:320px}
+.view{animation:in .45s cubic-bezier(.2,.8,.2,1) both}
+@keyframes in{from{opacity:0;transform:translateY(12px)}}
+p{margin:8px 0}
+.mute{color:var(--mute)}
+.eyebrow{font-size:14px;font-weight:600;color:var(--redd);margin-bottom:8px}
+
+label{display:block;font-weight:600;margin:20px 0 6px;font-size:15px}
+label span{font-weight:400;color:var(--mute)}
+input,textarea{width:100%;font:inherit;font-size:16px;padding:12px 14px;border-radius:4px;border:1px solid var(--line);background:var(--bg);color:var(--ink);transition:border-color .2s,box-shadow .2s}
+input:focus,textarea:focus{outline:none;border-color:var(--ink);box-shadow:0 0 0 3px light-dark(#14111014,#f4efec22)}
+textarea{min-height:96px;resize:vertical}
+button:focus-visible,.flip:focus-visible{outline:2px solid var(--red);outline-offset:3px}
+button{font:inherit;font-weight:600;font-size:15px;min-height:46px;padding:10px 22px;border-radius:4px;border:1px solid var(--ink);cursor:pointer;background:var(--ink);color:var(--bg);transition:background .2s,color .2s,transform .1s}
+button:hover:not(:disabled){background:var(--red);border-color:var(--red);color:#fff}
+button:active:not(:disabled){transform:translateY(1px)}
+button.accent{background:var(--red);border-color:var(--red);color:#fff}
+button.accent:hover:not(:disabled){background:var(--ink);border-color:var(--ink);color:var(--bg)}
+button.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+button.ghost:hover:not(:disabled){border-color:var(--ink);background:transparent;color:var(--ink)}
+button:disabled{opacity:.4;cursor:not-allowed}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px;align-items:center}
+[hidden]{display:none!important}
+.err{color:var(--redd);font-weight:600}.err:empty{display:none}
+
+.waitbox{display:flex;gap:16px;align-items:center;margin-top:20px;padding:18px;background:var(--soft);border-left:3px solid var(--red)}
+.pulse{flex:none;width:10px;height:10px;border-radius:50%;background:var(--red);animation:pulse 1.6s ease-out infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 #ff4a1c66}100%{box-shadow:0 0 0 14px #ff4a1c00}}
+.kv{margin-top:16px;border-top:1px solid var(--line)}
+.kv div{display:grid;grid-template-columns:8em minmax(0,1fr);gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.kv dt{color:var(--mute);font-size:14px}.kv dd{margin:0}
+
+/* sealed card */
+.flip{perspective:1400px;margin:24px 0 4px;max-width:480px;cursor:pointer}
+.flipin{position:relative;height:260px;transform-style:preserve-3d;transition:transform .9s cubic-bezier(.2,.8,.2,1)}
+.flip.open .flipin{transform:rotateY(180deg)}
+.face{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;border-radius:6px;padding:26px;display:flex;flex-direction:column;justify-content:space-between}
+.front{background:radial-gradient(400px 260px at 80% 20%,#1a5a43,transparent 70%),var(--pine);color:#f4f1e8;overflow:hidden;box-shadow:0 24px 44px -22px #0009}
+.front::before{content:"";position:absolute;top:0;bottom:0;left:68%;width:22px;background:linear-gradient(90deg,#a00c24,var(--red) 40%,#e2334d 55%,var(--red) 70%,#a00c24)}
+.front::after{content:"";position:absolute;left:0;right:0;top:44%;height:22px;background:linear-gradient(180deg,#a00c24,var(--red) 40%,#e2334d 55%,var(--red) 70%,#a00c24)}
+.front .bow{position:absolute;left:68%;top:44%;width:90px;height:60px;transform:translate(-34px,-19px);z-index:2;transition:transform .5s}
+.flip:hover .bow{transform:translate(-34px,-19px) rotate(-6deg) scale(1.05)}
+.front .t{font-family:"Sofia Sans Condensed",sans-serif;font-weight:800;font-size:30px;line-height:1;position:relative;z-index:1}
+.front .s{font-size:14px;color:var(--gold2);position:relative;z-index:1}
+.front .seal{position:relative;z-index:1;width:56px;height:56px;border:1.5px solid var(--gold);color:var(--gold2);border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:14px;letter-spacing:.04em}
+.front .sheen{position:absolute;inset:0;z-index:3;background:linear-gradient(110deg,transparent 35%,#ffffff22 50%,transparent 65%);transform:translateX(-100%);animation:sheen 4.5s ease-in-out infinite;pointer-events:none}
+@keyframes sheen{55%,100%{transform:translateX(100%)}}
+.back{transform:rotateY(180deg);background:linear-gradient(180deg,#fffdf6,#fff),var(--bg);color:#14201b;border:1px solid #ead9b0;box-shadow:0 24px 44px -22px #0006}
+.back::before{content:"";position:absolute;inset:8px;border:1px solid #d8ae5a99;border-radius:3px;pointer-events:none}
+.back .lbl{color:#8a6a2a!important}
+.back .likes{color:#55615b}.back .likes b{color:#14201b}
+.childname{color:var(--pine)}
+/* draw shuffle overlay */
+#shuffle{position:fixed;inset:0;z-index:65;display:grid;place-items:center;background:radial-gradient(600px 400px at 50% 45%,#1a5a43,transparent 70%),#08251cf2;color:#f4f1e8;opacity:0;pointer-events:none;transition:opacity .4s}
+#shuffle.on{opacity:1;pointer-events:auto}
+#shuffle .deck{position:relative;width:150px;height:100px;margin:0 auto 34px}
+#shuffle .env{position:absolute;inset:0;border-radius:6px;background:#fffdf6;box-shadow:0 14px 30px -10px #000a;overflow:hidden}
+#shuffle .env::before{content:"";position:absolute;left:0;right:0;top:0;height:60%;background:linear-gradient(to bottom right,transparent 49.5%,#ead9b0 50%,transparent 50.5%) left/50% 100% no-repeat,linear-gradient(to bottom left,transparent 49.5%,#ead9b0 50%,transparent 50.5%) right/50% 100% no-repeat}
+#shuffle .env::after{content:"";position:absolute;left:50%;top:52%;width:22px;height:22px;margin:-11px;border-radius:50%;background:#c8102e}
+#shuffle.on .env{animation:shuf 2.2s cubic-bezier(.5,0,.3,1) both;animation-delay:calc(var(--i)*60ms)}
+@keyframes shuf{
+  0%{transform:translateY(40px) scale(.8);opacity:0}
+  15%{transform:none;opacity:1}
+  35%{transform:translateX(calc(var(--d)*70px)) rotate(calc(var(--d)*12deg))}
+  50%{transform:translateX(calc(var(--d)*-40px)) translateY(-10px) rotate(calc(var(--d)*-8deg))}
+  65%{transform:translateX(calc(var(--d)*30px)) rotate(calc(var(--d)*6deg))}
+  82%,100%{transform:translateY(calc(var(--i)*-3px));opacity:1}}
+#shuffle h2{color:#fff;text-align:center}
+#shuffle p{color:var(--gold2);text-align:center;margin-top:8px;font-weight:600}
+/* page entrance */
+.hero h1,.hero .greet,.hero .lede,.hero .steps{animation:up .8s cubic-bezier(.2,.8,.2,1) both}
+.hero .greet{animation-delay:.05s}.hero h1{animation-delay:.15s}.hero .lede{animation-delay:.3s}.hero .steps{animation-delay:.45s}
+@keyframes up{from{opacity:0;transform:translateY(18px)}}
+.drop{animation:drop 1.2s cubic-bezier(.3,1.4,.5,1) both}
+.drop.b{animation-delay:.2s}.drop.c{animation-delay:.35s}
+@keyframes drop{from{transform:translateY(-160px)}}
+.art .cardwrap{animation:up 1s .5s cubic-bezier(.2,.8,.2,1) both}
+#spark{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:70}
+.back .lbl{font-size:14px;color:var(--mute);font-weight:600}
+.childname{font-family:"Sofia Sans Condensed",sans-serif;font-weight:800;font-size:clamp(40px,7vw,60px);line-height:1;margin:8px 0}
+.flip.open .childname{animation:name .7s .45s cubic-bezier(.2,.8,.2,1) both}
+@keyframes name{from{opacity:0;transform:translateY(10px);filter:blur(6px)}}
+.likes{font-size:15px;color:var(--mute)}
+.likes b{color:var(--ink);font-weight:600}
+.countdown{display:flex;gap:28px;margin-top:22px}
+.countdown div{border-top:2px solid var(--ink);padding-top:8px}
+.countdown b{display:block;font-family:"Sofia Sans Condensed",sans-serif;font-size:40px;line-height:1;font-variant-numeric:tabular-nums}
+.countdown small{color:var(--mute);font-size:13px}
+
+/* reveal */
+.pairs{list-style:none;padding:0;margin:20px 0 0;border-top:1px solid var(--ink)}
+.pairs li{display:grid;grid-template-columns:2.2em minmax(0,1fr) 28px minmax(0,1fr);gap:12px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line);
+  animation:row .6s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i)*90ms)}
+@keyframes row{from{opacity:0;transform:translateX(-14px)}}
+.pairs .n{color:var(--mute);font-size:13px;font-variant-numeric:tabular-nums}
+.pairs .a{font-weight:600}
+.pairs .arr{color:var(--red)}
+.pairs li.me{background:var(--soft);box-shadow:inset 3px 0 0 var(--red)}
+.pairs li.me .n{padding-left:8px}
+.pending{margin-top:14px}
+
+/* side */
+aside h3{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding-bottom:10px;border-bottom:1px solid var(--ink)}
+.num{font-family:"Sofia Sans Condensed",sans-serif;font-size:40px;line-height:1;color:var(--red);font-variant-numeric:tabular-nums;display:inline-block}
+.num.bump{animation:bump .4s}
+@keyframes bump{40%{transform:translateY(-4px)}}
+.roster{list-style:none;padding:0;margin:0}
+.roster li{display:flex;gap:12px;align-items:center;padding:11px 0;border-bottom:1px solid var(--line);animation:row .45s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i)*40ms)}
+.av{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:700;background:var(--soft);border:1px solid var(--line);color:var(--ink)}
+.roster li.you .av{background:var(--red);border-color:var(--red);color:#fff}
+.roster .who{flex:1}.roster b{font-weight:600;display:block;line-height:1.25}
+.roster small{color:var(--mute);font-size:13px}
+.roster button{min-height:34px;padding:4px 12px;font-size:13px}
+.empty{padding:16px 0;color:var(--mute)}
+.org{margin-top:40px;padding:22px;background:var(--soft);border-top:3px solid var(--gold)}
+.eyebrow{color:var(--redd)}
+.pairs{border-top-color:var(--gold)!important}
+.pairs .arr{color:var(--gold)}
+.pairs li.me{background:light-dark(#fbf6e9,#1a2620)!important;box-shadow:inset 3px 0 0 var(--gold)!important}
+aside h3{border-bottom-color:var(--gold)!important}
+.roster li.you .av{background:var(--pine)!important;border-color:var(--gold)!important;color:var(--gold2)!important}
+.num{color:var(--red)}
+footer{background:var(--pine2);color:#b9c9c0;border-top:0}
+footer .wrap{color:#b9c9c0}
+footer svg{color:var(--gold)}
+.waitbox{border-left-color:var(--gold)}
+.countdown div{border-top-color:var(--gold)}
+.org h3{border:0;padding:0}
+.confirm{margin-top:16px;padding:14px;border:1px solid var(--red);background:var(--bg);animation:in .3s both}
+.confirm p{margin:0;font-weight:600}
+
+.loader{display:flex;gap:14px;align-items:center;padding:20px 0}
+.bar{width:120px;height:3px;background:var(--line);overflow:hidden;position:relative}
+.bar::after{content:"";position:absolute;inset:0;width:40%;background:var(--red);animation:load 1.1s ease-in-out infinite}
+@keyframes load{from{transform:translateX(-100%)}to{transform:translateX(260%)}}
+
+footer{border-top:1px solid var(--line)}
+footer .wrap{display:flex;gap:10px;align-items:flex-start;padding-top:18px;padding-bottom:28px;font-size:14px;color:var(--mute)}
+footer svg{flex:none;width:16px;height:16px;margin-top:3px}
+
+#toast{position:fixed;left:50%;bottom:24px;z-index:60;transform:translate(-50%,160%);background:var(--ink);color:var(--bg);border-radius:4px;padding:12px 18px;font-weight:600;font-size:15px;box-shadow:0 14px 30px #0003;transition:transform .4s cubic-bezier(.2,.8,.2,1);max-width:calc(100% - 32px)}
+#toast.on{transform:translate(-50%,0)}
+#toast::before{content:"";display:inline-block;width:8px;height:8px;background:var(--red);margin-right:10px;vertical-align:middle}
+
+/* netlify additions */
+.recover{margin-top:28px;border-top:1px solid var(--line);padding-top:16px}
+details summary{cursor:pointer;font-weight:600;color:var(--ink);min-height:44px;display:flex;align-items:center}
+details summary:focus-visible{outline:2px solid var(--red);outline-offset:3px}
+.codebox{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:14px;align-items:center;margin-top:32px;padding:16px 18px;background:var(--soft);border-left:3px solid var(--gold)}
+.codebox code{font:700 18px/1 ui-monospace,Consolas,monospace;letter-spacing:.06em;color:var(--ink);background:var(--bg);border:1px dashed var(--gold);padding:10px 12px;border-radius:4px}
+@media(max-width:560px){.codebox{grid-template-columns:minmax(0,1fr) auto}.codebox>div{grid-column:1/-1}}
+.invite{display:flex;gap:8px}.invite input{font-size:14px}
+.btnlink{display:inline-flex;align-items:center;min-height:46px;padding:10px 22px;border-radius:4px;background:var(--ink);color:var(--bg);text-decoration:none;font-weight:600}
+.btnlink:hover{background:var(--red);color:#fff}
+#orgLogin{padding:16px 22px}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="top"><div class="wrap"><span class="brand"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1l2.4 5.6L18 7.3l-4.3 3.9 1.3 6L10 14.2 5 17.2l1.3-6L2 7.3l5.6-.7z" fill="#d8ae5a"/></svg>Chris Ma Chris</span><span class="status" id="topStatus">Team gift exchange</span></div></div>
+
+<section class="hero">
+  <canvas id="snow" aria-hidden="true"></canvas>
+  <div class="wrap">
+    <div>
+      <span class="greet"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1l2.4 5.6L18 7.3l-4.3 3.9 1.3 6L10 14.2 5 17.2l1.3-6L2 7.3l5.6-.7z" fill="currentColor"/></svg>Season's greetings 2026</span>
+      <h1>Chris Ma <span>Chris</span></h1>
+      <p class="lede">Everyone adds their name. Each person is secretly matched as the <b>Chris Ma</b> of one colleague, their <b>Chris Child</b>. Keep it confidential until reveal day.</p>
+      <ol class="steps" id="steps">
+        <li data-p="joining">Join<small>Add your name</small></li>
+        <li data-p="drawn">Draw<small>Open your card</small></li>
+        <li data-p="revealed">Reveal<small>Last day</small></li>
+      </ol>
+    </div>
+    <div class="art" aria-hidden="true">
+      <svg viewBox="0 0 480 360" preserveAspectRatio="xMidYMid meet">
+        <defs>
+          <radialGradient id="bR" cx=".35" cy=".3"><stop offset="0" stop-color="#ff6b7e"/><stop offset=".5" stop-color="#c8102e"/><stop offset="1" stop-color="#6e0717"/></radialGradient>
+          <radialGradient id="bG" cx=".35" cy=".3"><stop offset="0" stop-color="#fff1c4"/><stop offset=".5" stop-color="#d8ae5a"/><stop offset="1" stop-color="#7d5a1c"/></radialGradient>
+          <radialGradient id="bP" cx=".35" cy=".3"><stop offset="0" stop-color="#4fa985"/><stop offset=".5" stop-color="#1c6b50"/><stop offset="1" stop-color="#062a1f"/></radialGradient>
+          <linearGradient id="rib" x1="0" x2="1"><stop offset="0" stop-color="#a00c24"/><stop offset=".5" stop-color="#e2334d"/><stop offset="1" stop-color="#a00c24"/></linearGradient>
+        </defs>
+        <g class="drop"><g class="sway" style="transform-origin:110px 0"><path d="M110 -40V96" stroke="#d8ae5a" stroke-width="1.2"/><rect x="103" y="92" width="14" height="9" rx="2" fill="#d8ae5a"/><circle cx="110" cy="126" r="27" fill="url(#bR)"/><path d="M86 120q24 10 48 0" stroke="#f3d991" stroke-width="2" fill="none" opacity=".8"/></g></g>
+        <g class="drop b"><g class="sway b" style="transform-origin:200px 0"><path d="M200 -40V44" stroke="#d8ae5a" stroke-width="1.2"/><rect x="194" y="40" width="12" height="8" rx="2" fill="#d8ae5a"/><circle cx="200" cy="68" r="21" fill="url(#bG)"/></g></g>
+        <g class="drop c"><g class="sway c" style="transform-origin:420px 0"><path d="M420 -40V70" stroke="#d8ae5a" stroke-width="1.2"/><rect x="414" y="66" width="12" height="8" rx="2" fill="#d8ae5a"/><circle cx="420" cy="96" r="23" fill="url(#bP)"/><path d="M400 92q20 9 40 0" stroke="#f3d991" stroke-width="1.6" fill="none" opacity=".7"/></g></g>
+        <g class="cardwrap"><g class="cardfloat">
+          <rect x="150" y="150" width="250" height="160" rx="6" fill="#fffdf6"/>
+          <path d="M150 156l125 78 125-78" fill="none" stroke="#ead9b0" stroke-width="2"/>
+          <rect x="262" y="150" width="20" height="160" fill="url(#rib)"/>
+          <path d="M272 214c-24-26-60-14-46 6 10 12 46 6 46-6zm0 0c24-26 60-14 46 6-10 12-46 6-46-6z" fill="#c8102e"/>
+          <path d="M266 220l-18 40M278 220l18 40" stroke="#c8102e" stroke-width="10" stroke-linecap="round"/>
+          <circle cx="272" cy="216" r="9" fill="#a00c24"/>
+          <rect x="172" y="282" width="64" height="5" rx="2.5" fill="#ead9b0"/>
+        </g></g>
+        <g fill="#f3d991"><path class="tw" d="M60 250l3 9 9 3-9 3-3 9-3-9-9-3 9-3z"/><path class="tw b" d="M330 40l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/><path class="tw c" d="M455 230l2.5 7 7 2.5-7 2.5-2.5 7-2.5-7-7-2.5 7-2.5z"/><circle class="tw b" cx="40" cy="170" r="2"/><circle class="tw" cx="300" cy="120" r="2"/></g>
+      </svg>
+    </div>
+  </div>
+</section>
+
+<main class="wrap">
+  <section class="panel">
+    <div id="loading" class="loader"><div class="bar"></div><span class="mute">Loading the game</span></div>
+
+    <form id="create" class="view" hidden>
+      <div class="eyebrow">For the organiser</div>
+      <h2>Start a Chris Ma Chris for your team</h2>
+      <p class="mute">Create the game, then send the invite link to your team. Players don't need this page: they join from your link.</p>
+      <label for="gname">Game name</label>
+      <input id="gname" maxlength="60" placeholder="e.g. Design team Chris Ma Chris 2026">
+      <label for="gpin">Organiser PIN <span>(at least 6 characters, keep it private)</span></label>
+      <input id="gpin" type="password" autocomplete="new-password" minlength="6" required>
+      <label for="gpin2">Confirm PIN</label>
+      <input id="gpin2" type="password" autocomplete="new-password" minlength="6" required>
+      <div class="row"><button type="submit" class="accent" id="createBtn">Create game</button></div>
+      <p class="err" id="createErr"></p>
+    </form>
+
+    <div id="notfound" class="view" hidden>
+      <h2>This game link isn't valid</h2>
+      <p class="mute" id="nfMsg">Check the link with your organiser.</p>
+      <div class="row"><a class="btnlink" href="./">Start a new game instead</a></div>
+    </div>
+
+    <div id="joinWrap" class="view" hidden>
+      <form id="join">
+        <div class="eyebrow">Step 1</div>
+        <h2 id="joinTitle">Add your name</h2>
+        <p class="mute">Your Chris Ma will see your name and the gift hints you add here.</p>
+        <label for="nm">Full name</label>
+        <input id="nm" maxlength="40" autocomplete="name" required>
+        <label for="lk">Gift hints <span>(optional)</span></label>
+        <textarea id="lk" maxlength="300" placeholder="Coffee, books, desk plants, dark chocolate…"></textarea>
+        <div class="row"><button type="submit" class="accent" id="joinBtn">Join the exchange</button><button type="button" class="ghost" id="cancelEdit" hidden>Cancel</button></div>
+        <p class="err" id="joinErr"></p>
+      </form>
+      <details class="recover" id="recoverBox">
+        <summary>Already joined on another device?</summary>
+        <form id="recover">
+          <label for="rc">Your personal code</label>
+          <input id="rc" maxlength="20" autocomplete="off" placeholder="XXXX-XXXX-XXXX" style="text-transform:uppercase">
+          <div class="row"><button type="submit" id="rcBtn">Continue</button></div>
+          <p class="err" id="rcErr"></p>
+        </form>
+      </details>
+    </div>
+
+    <div id="wait" class="view" hidden>
+      <div class="eyebrow">You're registered</div>
+      <h2>Thanks, <span id="wName"></span></h2>
+      <div class="waitbox"><span class="pulse"></span><div><b>Waiting for the draw</b><br><span class="mute">The organiser will draw names once everyone has joined. Come back to this page then to open your card.</span></div></div>
+      <dl class="kv"><div><dt>Your name</dt><dd id="kvName"></dd></div><div><dt>Gift hints</dt><dd id="kvHints"></dd></div></dl>
+      <div class="row"><button type="button" class="ghost" id="editMe">Edit details</button></div>
+    </div>
+
+    <div id="late" class="view" hidden>
+      <h2>Names have been drawn</h2>
+      <p class="mute">You weren't registered before the draw. If you joined on another device, use your personal code. Otherwise ask the organiser to reset the game.</p>
+      <form id="recover2" class="row">
+        <input id="rc2" maxlength="20" autocomplete="off" placeholder="Personal code" style="max-width:220px;text-transform:uppercase">
+        <button type="submit">Use my code</button>
+      </form>
+      <p class="err" id="rc2Err"></p>
+    </div>
+
+    <div id="slipBox" class="view" hidden>
+      <div class="eyebrow">Step 2 · Confidential</div>
+      <h2>Your Chris Child</h2>
+      <p class="mute">Make sure no one can see your screen, then open the card.</p>
+      <div class="flip" id="flip" role="button" tabindex="0" aria-label="Open my card">
+        <div class="flipin">
+          <div class="face front"><span class="seal">CM</span><div><div class="t">Sealed card</div><div class="s" id="tapTxt">Click to open</div></div>
+            <svg class="bow" viewBox="0 0 90 60" aria-hidden="true"><path d="M45 26C30 2 4 8 12 24c6 10 33 8 33 2zm0 0c15-24 41-18 33-2-6 10-33 8-33 2z" fill="#e2334d"/><path d="M41 30l-12 26M49 30l12 26" stroke="#c8102e" stroke-width="8" stroke-linecap="round"/><circle cx="45" cy="27" r="7" fill="#a00c24"/></svg>
+            <span class="sheen"></span></div>
+          <div class="face back"><div class="lbl">You are the Chris Ma of</div><div><div class="childname" id="childName"></div><div class="likes" id="childLikes"></div></div><div class="lbl">Keep this confidential</div></div>
+        </div>
+      </div>
+      <div class="row"><button type="button" class="accent" id="toggleSlip">Open card</button></div>
+      <div class="countdown" id="countdown" hidden></div>
+      <p class="mute" id="revealOn1"></p>
+    </div>
+
+    <div id="revealBox" class="view" hidden>
+      <div class="eyebrow">Step 3 · Reveal</div>
+      <h2>Who had whom</h2>
+      <ol class="pairs" id="pairs"></ol>
+      <p class="mute pending" id="pending"></p>
+    </div>
+
+    <div class="codebox" id="codeBox" hidden>
+      <div><b>Your personal code</b><br><span class="mute">Save it to open your card on another phone or laptop.</span></div>
+      <code id="myCode"></code>
+      <button type="button" class="ghost" id="copyCode">Copy</button>
+    </div>
+  </section>
+
+  <aside id="side" hidden>
+    <h3>Participants <span class="num" id="count">0</span></h3>
+    <ul class="roster" id="roster"></ul>
+    <p class="empty" id="rosterEmpty">No one has joined yet.</p>
+
+    <section class="org" id="orgLogin">
+      <details>
+        <summary>Organiser? Enter your PIN</summary>
+        <form id="pinForm" class="row">
+          <input id="pinIn" type="password" autocomplete="current-password" placeholder="Organiser PIN" style="max-width:220px">
+          <button type="submit">Unlock</button>
+        </form>
+        <p class="err" id="pinErr"></p>
+      </details>
+    </section>
+
+    <section class="org" id="org" hidden>
+      <div class="eyebrow">Organiser only</div>
+      <h3>Manage the exchange</h3>
+      <p class="mute" id="orgMsg"></p>
+      <label for="invite">Invite link for your team</label>
+      <div class="invite"><input id="invite" readonly><button type="button" class="accent" id="copyInvite">Copy</button></div>
+      <label for="revealDate">Reveal date</label>
+      <input id="revealDate" type="date">
+      <div class="row">
+        <button type="button" id="drawBtn">Draw names</button>
+        <button type="button" class="accent" id="revealBtn">Reveal all</button>
+      </div>
+      <div class="row"><button type="button" class="ghost" id="resetBtn">Reset game</button><button type="button" class="ghost" id="lockBtn">Lock organiser tools</button></div>
+      <div class="confirm" id="confirmBox" hidden>
+        <p id="confirmText"></p>
+        <div class="row"><button type="button" class="accent" id="confirmYes">Confirm</button><button type="button" class="ghost" id="confirmNo">Cancel</button></div>
+      </div>
+      <p class="err" id="orgErr"></p>
+    </section>
+  </aside>
+</main>
+
+<footer><div class="wrap"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 7V5a4 4 0 018 0v2" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="2" y="7" width="12" height="8" rx="1.5" fill="currentColor"/></svg>Matches are kept on the server and each person can only open their own, not even the organiser can see them before the reveal. The draw forms a single loop, so no one is matched with themselves.</div></footer>
+<div id="shuffle" aria-hidden="true"><div><div class="deck"><div class="env" style="--i:0;--d:0.5"></div><div class="env" style="--i:1;--d:-1"></div><div class="env" style="--i:2;--d:1.5"></div><div class="env" style="--i:3;--d:-0.5"></div><div class="env" style="--i:4;--d:1"></div></div><h2 id="shufT">Shuffling the names</h2><p id="shufS">Drawing a Chris Child for everyone</p></div></div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const show = (id, on) => { $(id).hidden = !on; };
+const initials = n => esc(String(n || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase() || '?');
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const norm = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+const fmtCode = c => (c.match(/.{1,4}/g) || []).join('-');
+
+/* light snowfall in the header */
+{
+  const cv = $('#snow'), cx = cv.getContext('2d'), host = cv.parentElement;
+  let W = 0, H = 0; const fl = [];
+  const size = () => { W = cv.width = host.clientWidth; H = cv.height = host.clientHeight; };
+  new ResizeObserver(size).observe(host); size();
+  for (let i = 0; i < Math.min(70, Math.round(W / 18)); i++) fl.push({x:Math.random()*W, y:Math.random()*H, r:Math.random()*1.8+.6, s:Math.random()*.4+.2, w:Math.random()*6, a:Math.random()*.5+.35});
+  const tick = () => {
+    if (!document.hidden && cx){
+      cx.clearRect(0, 0, W, H);
+      for (const f of fl){
+        f.y += f.s; f.w += .008; f.x += Math.sin(f.w) * .3;
+        if (f.y > H + 4){ f.y = -4; f.x = Math.random() * W; }
+        cx.globalAlpha = f.a; cx.fillStyle = '#ffffff'; cx.beginPath(); cx.arc(f.x, f.y, f.r, 0, 6.283); cx.fill();
+      }
+    }
+    requestAnimationFrame(tick);
+  };
+  if (!calm) tick();
+}
+
+/* gold sparkle */
+const sparkle = (() => {
+  const cv = document.createElement('canvas'); cv.id = 'spark'; document.body.appendChild(cv);
+  const cx = cv.getContext('2d'); let ps = [], on = false;
+  const cols = ['#d8ae5a', '#f3d991', '#fff3cf', '#c8102e'];
+  const star = (x, y, r) => { cx.beginPath(); for (let i = 0; i < 8; i++){ const a = i * Math.PI / 4, rr = i % 2 ? r * .35 : r; cx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } cx.closePath(); cx.fill(); };
+  const loop = () => {
+    cx.clearRect(0, 0, cv.width, cv.height);
+    ps = ps.filter(p => p.l > 0);
+    for (const p of ps){ p.x += p.vx; p.y += p.vy; p.vy += .06; p.vx *= .97; p.l--; cx.globalAlpha = Math.min(1, p.l / 40); cx.fillStyle = p.c; star(p.x, p.y, p.r * (p.l % 20 < 10 ? 1 : .7)); }
+    if (ps.length) requestAnimationFrame(loop); else { on = false; cx.clearRect(0, 0, cv.width, cv.height); }
+  };
+  return (x, y, n = 46) => {
+    if (calm || !cx) return;
+    cv.width = innerWidth; cv.height = innerHeight;
+    for (let i = 0; i < n; i++){ const a = Math.random() * 6.283, sp = Math.random() * 4 + 1.2; ps.push({x, y, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp - 1.5, r:Math.random()*4+2.5, c:cols[i % cols.length], l:70 + Math.random()*40}); }
+    if (!on){ on = true; loop(); }
+  };
+})();
+
+const shuffleShow = then => {
+  const o = $('#shuffle');
+  if (calm){ then && then(); return; }
+  $('#shufT').textContent = 'Shuffling the names'; $('#shufS').textContent = 'Drawing a Chris Child for everyone';
+  o.classList.remove('on'); void o.offsetWidth; o.classList.add('on');
+  setTimeout(() => { $('#shufT').textContent = 'Your card is ready'; $('#shufS').textContent = 'Open it when no one is looking'; }, 2000);
+  setTimeout(() => { o.classList.remove('on'); then && then(); }, 3200);
+};
+
+let toastT;
+const toast = msg => { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 3200); };
+
+/* ---------- data ---------- */
+const G = norm(new URLSearchParams(location.search).get('g'));
+const LS = { get(k){ try { return localStorage.getItem(k); } catch { return null; } }, set(k, v){ try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch {} } };
+let token = LS.get('cmc:t:' + G) || '', pin = LS.get('cmc:pin:' + G) || '';
+let S = null, editing = false, slipOpen = false, pendingAction = null, lastCount = -1, rosterKey = '', pairsKey = '', revealedShown = -1, prevPhase = null, busy = false;
+
+async function api(path, body){
+  const h = { 'content-type': 'application/json' };
+  if (token) h['x-token'] = token;
+  if (pin) h['x-pin'] = pin;
+  let r;
+  try { r = await fetch('/api/' + path, body ? { method: 'POST', headers: h, body: JSON.stringify({ g: G, ...body }) } : { headers: h, cache: 'no-store' }); }
+  catch { throw new Error('Network problem. Check your connection and try again.'); }
+  let d = {}; try { d = await r.json(); } catch {}
+  if (!r.ok){ const e = new Error(d.error || 'Something went wrong. Please try again.'); e.status = r.status; throw e; }
+  return d;
+}
+
+let inflight = Promise.resolve();
+function refresh(){ inflight = inflight.then(doRefresh, doRefresh); return inflight; }
+async function doRefresh(){
+  if (!G) return;
+  try {
+    const d = await api('state?g=' + encodeURIComponent(G));
+    if (d.pinError && pin){ pin = ''; LS.set('cmc:pin:' + G, ''); if (S) toast(d.pinError === 'locked' ? 'Organiser tools locked for 10 minutes after wrong PINs.' : 'Organiser PIN no longer valid.'); }
+    const was = prevPhase; S = d; prevPhase = d.phase;
+    if (d.phase === 'joining'){ slipOpen = false; }
+    if (was && was !== d.phase){
+      editing = false;
+      if (d.phase === 'drawn') shuffleShow(() => toast(d.child ? 'Names have been drawn. Your card is ready.' : 'Names have been drawn.'));
+      if (d.phase === 'revealed') toast('All matches are now revealed.');
+    }
+    render();
+  } catch (e){
+    if (e.status === 404){ show('#loading', false); $('#nfMsg').textContent = e.message; show('#notfound', true); stopPoll(); }
+    else if (!S){ show('#loading', false); toast(e.message); }
+  }
+}
+let pollT = null;
+const startPoll = () => { if (!pollT) pollT = setInterval(() => { if (!document.hidden) refresh(); }, 5000); };
+const stopPoll = () => { clearInterval(pollT); pollT = null; };
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+
+function countdown(){
+  const box = $('#countdown');
+  if (!S || !S.revealOn || S.phase !== 'drawn'){ box.hidden = true; return; }
+  const t = new Date(S.revealOn + 'T00:00').getTime() - Date.now();
+  if (t <= 0){ box.hidden = true; return; }
+  const d = Math.floor(t / 864e5), h = Math.floor(t / 36e5) % 24, m = Math.floor(t / 6e4) % 60;
+  box.innerHTML = [[d,'Days'],[h,'Hours'],[m,'Minutes']].map(([v,l]) => `<div><b>${v}</b><small>${l}</small></div>`).join('');
+  box.hidden = false;
+}
+setInterval(countdown, 30000);
+
+function render(){
+  if (!S) return;
+  show('#loading', false); show('#side', true);
+  const p = S.phase, order = ['joining','drawn','revealed'], pi = order.indexOf(p);
+  document.querySelectorAll('#steps li').forEach(li => { const i = order.indexOf(li.dataset.p); li.classList.toggle('on', i === pi); li.classList.toggle('done', i < pi); });
+  const mine = S.me;
+  document.title = S.name + ' · Chris Ma Chris';
+
+  const list = S.players;
+  $('#count').textContent = list.length;
+  if (lastCount !== -1 && list.length !== lastCount){ const b = $('#count'); b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); }
+  lastCount = list.length;
+  $('#topStatus').innerHTML = `${esc(S.name)} · <b>${list.length}</b> participant${list.length === 1 ? '' : 's'}`;
+  show('#rosterEmpty', !list.length);
+  const rk = JSON.stringify([list, mine && mine.id, S.isAdmin, p]);
+  if (rk !== rosterKey){
+    rosterKey = rk;
+    $('#roster').innerHTML = list.map((pl, i) => `<li style="--i:${i}" class="${mine && pl.id === mine.id ? 'you' : ''}"><span class="av">${initials(pl.name)}</span><span class="who"><b>${esc(pl.name)}</b><small>${mine && pl.id === mine.id ? 'You' : 'Registered'}</small></span>${S.isAdmin && p === 'joining' ? `<button type="button" class="ghost" data-rm="${esc(pl.id)}" data-nm="${esc(pl.name)}">Remove</button>` : ''}</li>`).join('');
+  }
+
+  const view = p === 'joining' ? ((!mine || editing) ? 'join' : 'wait') : (p === 'drawn' ? (mine && S.child ? 'slip' : 'late') : 'reveal');
+  show('#joinWrap', view === 'join'); show('#wait', view === 'wait'); show('#late', view === 'late'); show('#slipBox', view === 'slip'); show('#revealBox', view === 'reveal');
+  show('#recoverBox', !mine);
+  show('#cancelEdit', !!mine && editing);
+  $('#joinTitle').textContent = mine ? 'Edit your details' : 'Add your name';
+  $('#joinBtn').textContent = mine ? 'Save changes' : 'Join the exchange';
+  show('#codeBox', !!mine && !!token);
+  $('#myCode').textContent = fmtCode(token);
+  if (mine){
+    $('#wName').textContent = mine.name.split(/\s+/)[0];
+    $('#kvName').textContent = mine.name;
+    $('#kvHints').textContent = mine.likes || 'None added';
+  }
+
+  const child = S.child;
+  $('#childName').textContent = child ? child.name : '';
+  const lk = $('#childLikes'); lk.textContent = '';
+  if (child){ const b = document.createElement('b'); b.textContent = 'Gift hints: '; lk.append(b, child.likes || 'None given'); }
+  $('#flip').classList.toggle('open', slipOpen);
+  $('#toggleSlip').textContent = slipOpen ? 'Close card' : 'Open card';
+  $('#toggleSlip').disabled = !child;
+  const rd = S.revealOn ? new Date(S.revealOn + 'T00:00').toLocaleDateString(undefined, {weekday:'long', day:'numeric', month:'long'}) : '';
+  $('#revealOn1').textContent = rd ? 'Reveal on ' + rd + '.' : 'Keep it confidential until reveal day.';
+  countdown();
+
+  if (p === 'revealed'){
+    const rs = S.pairs || [];
+    const pk = JSON.stringify(rs);
+    if (pk !== pairsKey){
+      pairsKey = pk;
+      $('#pairs').innerHTML = rs.map((r, i) => `<li style="--i:${i}" class="${r.mine ? 'me' : ''}"><span class="n">${String(i + 1).padStart(2, '0')}</span><span class="a">${esc(r.from)}</span><svg class="arr" viewBox="0 0 28 14" aria-label="is Chris Ma of"><path d="M0 7h24M18 1l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg><span>${esc(r.to)}</span></li>`).join('');
+    }
+    $('#pending').textContent = 'All matches revealed. Season’s greetings from the team.';
+    if (revealedShown !== S.round){ revealedShown = S.round; setTimeout(() => { sparkle(innerWidth * .3, innerHeight * .35, 40); setTimeout(() => sparkle(innerWidth * .7, innerHeight * .35, 40), 350); }, 300); }
+  }
+
+  show('#org', S.isAdmin); show('#orgLogin', !S.isAdmin);
+  if (S.isAdmin){
+    $('#invite').value = location.origin + location.pathname + '?g=' + G;
+    $('#drawBtn').disabled = p !== 'joining' || list.length < 3;
+    $('#revealBtn').disabled = p !== 'drawn';
+    if (document.activeElement !== $('#revealDate')) $('#revealDate').value = S.revealOn || '';
+    $('#orgMsg').textContent = p === 'joining' ? (list.length < 3 ? `At least 3 participants are needed to draw. ${list.length} so far.` : `${list.length} participants registered. Draw once everyone has joined.`)
+      : p === 'drawn' ? 'Names are drawn. Use Reveal all on the final day.' : 'Revealed. Reset to run another round.';
+  }
+}
+
+/* ---------- actions ---------- */
+async function join(ev){
+  ev.preventDefault();
+  const name = $('#nm').value.trim(), likes = $('#lk').value.trim();
+  if (!name){ $('#joinErr').textContent = 'Please enter your name.'; return; }
+  $('#joinBtn').disabled = true; $('#joinErr').textContent = '';
+  const isNew = !(S && S.me);
+  try {
+    const d = await api('join', { name, likes });
+    token = d.token; LS.set('cmc:t:' + G, token);
+    editing = false;
+    toast(isNew ? 'You have joined the exchange' : 'Details saved');
+    await refresh();
+  } catch (e){ $('#joinErr').textContent = e.message; }
+  $('#joinBtn').disabled = false;
+}
+async function useCode(code, errEl){
+  const c = norm(code);
+  $(errEl).textContent = '';
+  if (c.length < 8){ $(errEl).textContent = 'Please enter your full personal code.'; return; }
+  const old = token; token = c;
+  await refresh();
+  if (S && S.me){ LS.set('cmc:t:' + G, token); toast('Welcome back, ' + S.me.name.split(/\s+/)[0]); }
+  else { token = old; $(errEl).textContent = "That code doesn't match anyone in this game."; await refresh(); }
+}
+async function admin(action, extra = {}){
+  $('#orgErr').textContent = '';
+  try { const d = await api('admin', { action, ...extra }); await refresh(); return d; }
+  catch (e){ $('#orgErr').textContent = e.message; if (e.status === 403){ pin = ''; LS.set('cmc:pin:' + G, ''); await refresh(); } }
+}
+function ask(text, fn){ pendingAction = fn; $('#confirmText').textContent = text; show('#confirmBox', true); }
+async function copy(text, okMsg){
+  try { await navigator.clipboard.writeText(text); toast(okMsg); }
+  catch { toast('Copy failed. Select the text and copy it manually.'); }
+}
+
+$('#create').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const name = $('#gname').value.trim(), p1 = $('#gpin').value, p2 = $('#gpin2').value;
+  $('#createErr').textContent = '';
+  if (p1.length < 6){ $('#createErr').textContent = 'The PIN must be at least 6 characters.'; return; }
+  if (p1 !== p2){ $('#createErr').textContent = "The two PINs don't match."; return; }
+  $('#createBtn').disabled = true;
+  try {
+    const d = await api('create', { name, pin: p1 });
+    LS.set('cmc:pin:' + d.g, p1);
+    location.href = location.pathname + '?g=' + d.g;
+  } catch (e){ $('#createErr').textContent = e.message; $('#createBtn').disabled = false; }
+});
+$('#join').addEventListener('submit', join);
+$('#recover').addEventListener('submit', ev => { ev.preventDefault(); useCode($('#rc').value, '#rcErr'); });
+$('#recover2').addEventListener('submit', ev => { ev.preventDefault(); useCode($('#rc2').value, '#rc2Err'); });
+$('#editMe').addEventListener('click', () => { const m = S.me; $('#nm').value = m.name || ''; $('#lk').value = m.likes || ''; editing = true; render(); $('#nm').focus(); });
+$('#cancelEdit').addEventListener('click', () => { editing = false; render(); });
+const toggleSlip = () => {
+  if (!S || !S.child) return;
+  slipOpen = !slipOpen; render();
+  if (slipOpen) setTimeout(() => { const r = $('#flip').getBoundingClientRect(); sparkle(r.left + r.width / 2, r.top + r.height / 2); }, 520);
+};
+$('#toggleSlip').addEventListener('click', toggleSlip);
+$('#flip').addEventListener('click', toggleSlip);
+$('#flip').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); toggleSlip(); } });
+$('#copyCode').addEventListener('click', () => copy(fmtCode(token), 'Personal code copied'));
+$('#copyInvite').addEventListener('click', () => copy($('#invite').value, 'Invite link copied'));
+$('#pinForm').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  $('#pinErr').textContent = '';
+  const old = pin; pin = $('#pinIn').value;
+  try { await api('admin', { action: 'verify' }); LS.set('cmc:pin:' + G, pin); $('#pinIn').value = ''; toast('Organiser tools unlocked'); await refresh(); }
+  catch (e){ pin = old; $('#pinErr').textContent = e.message; }
+});
+$('#lockBtn').addEventListener('click', async () => { pin = ''; LS.set('cmc:pin:' + G, ''); await refresh(); toast('Organiser tools locked on this device'); });
+$('#roster').addEventListener('click', e => {
+  const id = e.target.dataset && e.target.dataset.rm; if (!id) return;
+  ask(`Remove ${e.target.dataset.nm || 'this participant'} from the exchange?`, () => admin('remove', { id }));
+});
+$('#drawBtn').addEventListener('click', () => ask(`Draw names for all ${S.players.length} participants? Joining closes after the draw.`, () => admin('draw')));
+$('#revealBtn').addEventListener('click', () => ask('Reveal all matches to every participant now?', () => admin('reveal')));
+$('#resetBtn').addEventListener('click', () => ask('Reset the game? All current matches are discarded. Participants remain registered.', () => admin('reset')));
+$('#confirmYes').addEventListener('click', async () => { show('#confirmBox', false); const f = pendingAction; pendingAction = null; if (f) await f(); });
+$('#confirmNo').addEventListener('click', () => { pendingAction = null; show('#confirmBox', false); });
+$('#revealDate').addEventListener('change', async e => { const d = await admin('date', { revealOn: e.target.value }); if (d) toast('Reveal date saved'); });
+
+/* ---------- start ---------- */
+if (!G){ show('#loading', false); show('#create', true); }
+else { refresh(); startPoll(); }
+}
+</script>
+</body>
+</html>

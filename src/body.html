@@ -2,7 +2,7 @@
   <section class="panel">
     <div id="loading" class="loader"><div class="bar"></div><span class="mute">Loading the game</span></div>
 
-    <form id="create" class="view" hidden>
+    <form id="create" class="view">
       <div class="eyebrow">For the organiser</div>
       <h2>Start a Chris Ma Chris for your team</h2>
       <p class="mute">Create the game, then share the invite link. Your team joins from that link.</p>
@@ -145,7 +145,6 @@
   </aside>
 </main>
 
-<footer><div class="wrap"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 7V5a4 4 0 018 0v2" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="2" y="7" width="12" height="8" rx="1.5" fill="currentColor"/></svg>Each person can only open their own match. This site never shows the matches to the organiser before the reveal. The draw forms a single loop, so no one is matched with themselves.</div></footer>
 <div id="shuffle" aria-hidden="true"><div><div class="deck"><div class="env" style="--i:0;--d:0.5"></div><div class="env" style="--i:1;--d:-1"></div><div class="env" style="--i:2;--d:1.5"></div><div class="env" style="--i:3;--d:-0.5"></div><div class="env" style="--i:4;--d:1"></div></div><h2 id="shufT">Shuffling the names</h2><p id="shufS">Drawing a Chris Child for everyone</p></div></div>
 <div id="toast" role="status" aria-live="polite"></div>
 
@@ -232,9 +231,16 @@ async function api(path, body){
   return d;
 }
 
-async function refresh(){
-  if (!G || busy) return;
-  busy = true;
+/* The page stays covered until its fonts and first data are in, then appears once, already in place. */
+const fontsIn = document.fonts && document.fonts.load
+  ? Promise.race([Promise.all(['800 40px "Sofia Sans Condensed"', '400 16px "Instrument Sans"', '600 16px "Instrument Sans"', '700 16px "Instrument Sans"'].map(f => document.fonts.load(f))), new Promise(r => setTimeout(r, 1200))]).catch(() => {})
+  : Promise.resolve();
+function opened(){ fontsIn.then(() => document.documentElement.classList.remove('boot')); }
+
+let inflight = Promise.resolve();
+function refresh(){ inflight = inflight.then(doRefresh, doRefresh); return inflight; }
+async function doRefresh(){
+  if (!G) return;
   try {
     const d = await api('state?g=' + encodeURIComponent(G));
     lastCheck = Date.now();
@@ -254,7 +260,8 @@ async function refresh(){
   } catch (e){
     if (e.status === 404){ show('#loading', false); $('#nfMsg').textContent = e.message; show('#notfound', true); stopPoll(); }
     else if (!S){ show('#loading', false); toast(e.message); }
-  } finally { busy = false; }
+  }
+  opened();
 }
 let pollT = null;
 /* Check often while things are happening, then slow down: every check uses hosting credits. */
@@ -512,8 +519,8 @@ $('#confirmNo').addEventListener('click', () => { pendingAction = null; show('#c
 $('#revealDate').addEventListener('change', async e => { const d = await admin('date', { revealOn: e.target.value }); if (d) toast('Reveal date saved'); });
 
 /* ---------- start ---------- */
-if (!G){ show('#loading', false); show('#create', true); }
-else { refresh(); startPoll(); }
+if (!G){ show('#loading', false); opened(); }
+else { show('#create', false); refresh(); startPoll(); }
 }
 </script>
 </body>

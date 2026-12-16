@@ -400,6 +400,13 @@ await section('Page: hidden means hidden, and quiet pages rest', async () => {
   await waitFor(() => land.visible('#create'), 12000, 'start page');
   ok(!land.visible('#codeBox'), 'the personal code box is not on the start page');
   land.close();
+  ok(!/<footer|class="top"/.test(HTML), 'there is no separate header or footer');
+  const opens = (css.match(/[^{}]*\{[^{}]*animation:(?:up|drop|row|in) [^{}]*\}/g) || []).map(r => r.split('{')[0].trim()).filter(r => !/^(\.pairs li|\.confirm)$/.test(r));
+  ok(opens.length === 0, 'nothing slides into place when the page opens' + (opens.length ? ': ' + opens : ''));
+  const st = openPage(memStore());
+  await waitFor(() => !st.w.document.documentElement.classList.contains('boot'), 2500, 'cover lifted');
+  ok(st.visible('#create') && !st.visible('#loading'), 'the start page appears once, with the form ready');
+  st.close();
   const delay = new Function('return ' + HTML.match(/const pollDelay = (.*?);\n/)[1])();
   ok(delay(0) === 5000 && delay(2 * 6e4) === 15000 && delay(10 * 6e4) === 60000 && delay(36e5) === 300000, 'checks slow from every 5 seconds to every 5 minutes when nothing happens');
   let t = 0, n = 0; while (t < 8 * 36e5){ t += delay(t); n++; }
@@ -409,6 +416,8 @@ await section('Page: hidden means hidden, and quiet pages rest', async () => {
 await section('End to end: invalid link', async () => {
   const p = openPage(memStore(), { g: 'NOPE99' });
   await waitFor(() => p.visible('#notfound'), 12000, 'not found view');
+  await waitFor(() => !p.w.document.documentElement.classList.contains('boot'), 2500, 'cover lifted');
+  ok(!p.visible('#create'), 'a broken link does not show the create form');
   ok(p.$('#nfMsg').textContent.includes('not valid'), 'a broken invite link shows a clear message');
   p.close();
 });

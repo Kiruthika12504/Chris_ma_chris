@@ -28,10 +28,10 @@ function memStore(){
 }
 function client(){
   const store = memStore(); const h = createHandler(() => store);
-  const call = async (path, { body, token, pin } = {}) => {
+  const call = async (path, { body, token, pin, key, ip = '10.0.0.1' } = {}) => {
     const headers = { 'content-type': 'application/json' };
-    if (token) headers['x-token'] = token; if (pin) headers['x-pin'] = pin;
-    const r = await h(new Request(BASE + 'api/' + path, body ? { method: 'POST', headers, body: JSON.stringify(body) } : { headers }));
+    if (token) headers['x-token'] = token; if (pin) headers['x-pin'] = pin; if (key) headers['x-key'] = key;
+    const r = await h(new Request(BASE + 'api/' + path, body ? { method: 'POST', headers, body: JSON.stringify(body) } : { headers }), { ip });
     return { status: r.status, data: await r.json() };
   };
   return { store, h, call };
@@ -114,9 +114,49 @@ await section('API: organiser controls', async () => {
 
 await section('API: PIN guessing is blocked', async () => {
   const { call } = client();
-  const g = (await call('create', { body: { pin: 'secret1' } })).data.g;
+  const { g, key } = (await call('create', { body: { pin: 'secret1' } })).data;
   for (let i = 0; i < 8; i++) await call('admin', { body: { g, pin: 'guess' + i, action: 'verify' } });
   ok((await call('admin', { body: { g, pin: 'secret1', action: 'verify' } })).status === 429, 'after 8 wrong PINs, even the right PIN is locked out for 10 minutes');
+  ok((await call('admin', { body: { g, pin: 'secret1', action: 'verify' }, ip: '10.0.0.2' })).status === 200, 'someone guessing does not lock out the organiser on another network');
+  ok((await call('admin', { body: { g, action: 'verify' }, key })).status === 200 && (await call('state?g=' + g, { key })).data.isAdmin, 'the organiser’s own device keeps working, even on the same network as the guesser');
+  ok((await call('admin', { body: { g, action: 'verify' }, key: 'f'.repeat(64) })).status === 403, 'a made-up device key is refused');
+  const other = (await call('create', { body: { pin: 'secret1' } })).data;
+  ok((await call('admin', { body: { g: other.g, action: 'verify' }, key })).status === 403, 'a device key works only for its own game, even with the same PIN');
+  const pub = await call('state?g=' + g, { ip: '10.0.0.3' });
+  ok(!JSON.stringify(pub.data).includes(key) && !pub.data.isAdmin, 'players are never sent the organiser key');
+});
+
+await section('API: duplicate names', async () => {
+  const { call, h } = client();
+  const g = (await call('create', { body: { pin: 'secret1' } })).data.g;
+  const a = (await call('join', { body: { g, name: 'Asha R' } })).data;
+  const tries = await Promise.all(['Asha R', 'asha r', ' ASHA  R. ', 'AshaR'].map(name => call('join', { body: { g, name } })));
+  ok(tries.every(r => r.status === 409 && r.data.error.includes('already a member named') && r.data.error.includes('add your initial')), 'the same name is refused, whatever the capitals, spaces or dots');
+  ok((await call('join', { body: { g, name: 'Asha K' } })).status === 200, 'a different initial is fine');
+  ok((await call('join', { body: { g, name: 'ஆஷா' } })).status === 200 && (await call('join', { body: { g, name: 'ஆஷி' } })).status === 200, 'Tamil names that differ only in a vowel sign are different names');
+  ok((await call('join', { body: { g, name: 'Asha R', likes: 'tea' }, token: a.token })).status === 200, 'you can still edit your own hints');
+  ok((await call('join', { body: { g, name: 'asha k' }, token: a.token })).status === 409, 'you cannot rename yourself to someone else');
+  const race = await Promise.all(Array.from({ length: 5 }, () => call('join', { body: { g, name: 'Ravi' } })));
+  const listed = (await call('state?g=' + g)).data.players.filter(p => p.name === 'Ravi').length;
+  ok(listed === 1 && race.filter(r => r.status === 200).length === 1, 'five identical names sent at the same moment leave exactly one entry');
+});
+
+await section('API: closing joining', async () => {
+  const { call } = client();
+  const g = (await call('create', { body: { pin: 'secret1' } })).data.g, adm = b => call('admin', { body: { g, pin: 'secret1', ...b } });
+  const t = []; for (const n of ['A', 'B', 'C', 'Prank']) t.push((await call('join', { body: { g, name: n } })).data);
+  ok((await call('admin', { body: { g, action: 'joining', open: false }, token: t[0].token })).status === 403, 'a player cannot close joining');
+  await adm({ action: 'joining', open: false }); await adm({ action: 'remove', id: t[3].me.id });
+  ok((await call('join', { body: { g, name: 'Prank' }, token: t[3].token })).status === 409 && (await call('join', { body: { g, name: 'Prank 2' } })).status === 409, 'once closed, a removed person cannot come back, under any name');
+  ok((await call('join', { body: { g, name: 'A', likes: 'tea' }, token: t[0].token })).status === 200, 'members can still edit gift hints');
+  ok((await call('join', { body: { g, name: 'Mickey' }, token: t[0].token })).status === 409, 'members cannot switch to a fake name after closing');
+  await adm({ action: 'joining', open: true });
+  ok((await call('join', { body: { g, name: 'D' } })).status === 200, 'opening joining lets people in again');
+  await adm({ action: 'joining', open: false });
+  ok((await adm({ action: 'draw' })).status === 200, 'names can be drawn while joining is closed');
+  ok((await adm({ action: 'joining', open: true })).status === 409, 'joining cannot be opened after the draw');
+  await adm({ action: 'reset' });
+  ok((await call('state?g=' + g)).data.closed === false, 'reset opens joining again');
 });
 
 await section('API: bad requests', async () => {
@@ -163,11 +203,12 @@ async function teamGame(n){
   land.$('#gpin2').value = 'secret9'; land.submit('#create');
   await waitFor(() => [...store.m.keys()].some(k => k.endsWith('/meta')), 12000, 'game created');
   const g = [...store.m.keys()].find(k => k.endsWith('/meta')).split('/')[1];
-  ok(land.w.localStorage.getItem('cmc:pin:' + g) === 'secret9', 'creating a game remembers the organiser on that device');
+  ok(/^[0-9a-f]{64}$/.test(land.w.localStorage.getItem('cmc:key:' + g)) && !JSON.stringify({ ...land.w.localStorage }).includes('secret9'), 'creating a game remembers the organiser on that device, without storing the PIN');
   land.close();
 
   const org = openPage(store, { g, pin: 'secret9' });
   await waitFor(() => org.visible('#org'), 12000, 'organiser tools');
+  ok(org.w.localStorage.getItem('cmc:key:' + g) && !org.w.localStorage.getItem('cmc:pin:' + g), 'a device that saved the PIN earlier switches to the key by itself');
   ok(org.$('#invite').value === BASE + '?g=' + g, 'organiser sees the invite link to share');
   org.$('#copyInvite').click(); await sleep(10);
   ok(org.w.copied === BASE + '?g=' + g, 'Copy puts the invite link on the clipboard');
@@ -197,6 +238,9 @@ async function teamGame(n){
   // a prank entry: only the organiser can bin it, after confirming in the row
   const prank = openPage(store, { g });
   await waitFor(() => prank.visible('#joinWrap'), 12000, 'prank join form');
+  prank.$('#nm').value = 'colleague 1'; prank.submit('#join');
+  await waitFor(() => prank.$('#joinErr').textContent, 12000, 'same-name message');
+  ok(prank.$('#joinErr').textContent.includes('full name') && prank.visible('#joinWrap'), 'a name already taken asks for the full name or an initial');
   prank.$('#nm').value = 'Mickey "Mouse"'; prank.submit('#join');
   await waitFor(() => prank.visible('#wait'), 12000, 'prank joined');
   org.poke(); ps[0].poke();
@@ -207,10 +251,14 @@ async function teamGame(n){
   ok(org.w.document.querySelectorAll('#roster [data-rmyes]').length === 1, 'the icon asks for confirmation in that row');
   org.$('#roster [data-rmno]').click(); await sleep(20);
   ok(!!bin() && org.$('#count').textContent === String(n + 1), 'Cancel keeps the participant');
+  org.$('#joinToggle').click();
+  await waitFor(() => org.$('#joinState').textContent === 'Joining is closed', 12000, 'joining closed');
   bin().click(); org.$('#roster [data-rmyes]').click();
   await waitFor(() => org.$('#count').textContent === String(n), 12000, 'prank entry removed');
   ps[0].poke(); prank.poke();
-  await waitFor(() => ps[0].$('#count').textContent === String(n) && prank.visible('#joinWrap'), 12000, 'removal synced');
+  await waitFor(() => ps[0].$('#count').textContent === String(n) && prank.visible('#late'), 12000, 'removal synced');
+  ok(prank.$('#lateTitle').textContent === 'Joining is closed' && !prank.visible('#joinWrap'), 'the removed person sees that joining is closed, with no join form');
+  ok(ps[0].visible('#wait'), 'closing joining leaves everyone else registered');
   ok(!ps[0].$('#roster').textContent.includes('Mickey') && names.every(nm => org.$('#roster').textContent.includes(nm)), 'only that entry is removed, on every screen');
   ok(prank.errors.length === 0, 'no script errors on the removed person’s screen');
   prank.close();

@@ -11,6 +11,8 @@ const fail = (m, s = 400) => json({ error: m }, s);
 const sha = s => createHash('sha256').update(String(s)).digest('hex');
 export const randCode = n => Array.from({ length: n }, () => ALPH[randomInt(ALPH.length)]).join('');
 const clean = (s, max) => String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+// Two names count as the same if only capitals, spaces or punctuation differ.
+const nameKey = s => { const t = String(s ?? '').normalize('NFKC').toLowerCase(); return t.replace(/[^\p{L}\p{M}\p{N}]/gu, '') || t; };
 const normCode = s => String(s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 // Shuffle into one loop: each person gives to the next, so nobody gets themselves.
@@ -23,7 +25,7 @@ export function drawLoop(ids){
 }
 
 export function createHandler(getStore){
-  return async function handler(req){
+  return async function handler(req, context){
     const s = getStore();
     const url = new URL(req.url);
     const route = url.pathname.replace(/^.*\/api\/?/, '').replace(/\/+$/, '');
@@ -33,12 +35,14 @@ export function createHandler(getStore){
       if (!body || typeof body !== 'object') return fail('Bad request');
     } else if (req.method !== 'GET') return fail('Method not allowed', 405);
 
-    const K = g => ({ meta: `g/${g}/meta`, assign: `g/${g}/assign`, fails: `g/${g}/fails`, p: id => `g/${g}/p/${id}`, pp: `g/${g}/p/` });
+    const K = g => ({ meta: `g/${g}/meta`, assign: `g/${g}/assign`, fails: who => `g/${g}/fails/${who}`, p: id => `g/${g}/p/${id}`, pp: `g/${g}/p/` });
     const loadPlayers = async g => {
       const { blobs } = await s.list({ prefix: K(g).pp });
       const all = await Promise.all(blobs.map(b => s.get(b.key, { type: 'json' })));
       return all.filter(Boolean).sort((a, b) => a.joined - b.joined || (a.id < b.id ? -1 : 1));
     };
+    // Organiser's device key: too long to guess, so it keeps working while someone else is locked out for wrong PINs.
+    const keyFor = m => sha('organiser:' + m.salt + m.pinHash);
     const publicPlayer = p => ({ id: p.id, name: p.name });
 
     try {
@@ -51,8 +55,9 @@ export function createHandler(getStore){
         let g;
         for (let i = 0; i < 6; i++){ g = randCode(6); if (!(await s.get(K(g).meta, { type: 'json' }))) break; }
         const salt = randCode(16);
-        await s.setJSON(K(g).meta, { name, salt, pinHash: sha(salt + pin), phase: 'joining', round: 0, revealOn: '', created: Date.now() });
-        return json({ g });
+        const m = { name, salt, pinHash: sha(salt + pin), phase: 'joining', closed: false, round: 0, revealOn: '', created: Date.now() };
+        await s.setJSON(K(g).meta, m);
+        return json({ g, key: keyFor(m) });
       }
 
       const g = normCode(req.method === 'GET' ? url.searchParams.get('g') : body.g).slice(0, 12);
@@ -65,20 +70,24 @@ export function createHandler(getStore){
       const players = await loadPlayers(g);
       const me = token ? players.find(p => p.tokenHash === sha(token)) : null;
 
+      // Wrong PINs are counted per network address, so one person guessing doesn't lock out everyone else.
+      const failKey = K(g).fails(sha(meta.salt + (context?.ip || 'unknown')).slice(0, 24));
       const checkPin = async () => {
+        if (req.headers.get('x-key') === keyFor(meta)) return true;
         if (!pin) return false;
-        const f = (await s.get(K(g).fails, { type: 'json' })) || { n: 0, t: 0 };
+        const f = (await s.get(failKey, { type: 'json' })) || { n: 0, t: 0 };
         if (f.n >= LOCK_FAILS && Date.now() - f.t < LOCK_MS) return 'locked';
-        if (sha(meta.salt + pin) === meta.pinHash){ if (f.n) await s.delete(K(g).fails); return true; }
-        await s.setJSON(K(g).fails, { n: (Date.now() - f.t < LOCK_MS ? f.n : 0) + 1, t: Date.now() });
+        if (sha(meta.salt + pin) === meta.pinHash){ if (f.n) await s.delete(failKey); return true; }
+        await s.setJSON(failKey, { n: (Date.now() - f.t < LOCK_MS ? f.n : 0) + 1, t: Date.now() });
         return false;
       };
 
       /* ---- read the game ---- */
       if (route === 'state' && req.method === 'GET'){
-        const admin = pin ? await checkPin() : false;
-        const out = { g, name: meta.name, phase: meta.phase, round: meta.round, revealOn: meta.revealOn || '', players: players.map(publicPlayer),
+        const admin = await checkPin();
+        const out = { g, name: meta.name, phase: meta.phase, closed: !!meta.closed, round: meta.round, revealOn: meta.revealOn || '', players: players.map(publicPlayer),
           me: me ? { id: me.id, name: me.name, likes: me.likes } : null, isAdmin: admin === true, pinError: pin ? (admin === 'locked' ? 'locked' : admin !== true) : false };
+        if (admin === true && pin) out.key = keyFor(meta);
         if (meta.phase !== 'joining'){
           const as = await s.get(K(g).assign, { type: 'json' });
           if (as && me && as.map[me.id]){
@@ -100,23 +109,37 @@ export function createHandler(getStore){
         const name = clean(body.name, 40), likes = clean(body.likes, 300);
         if (!name) return fail('Please enter your name.');
         if (meta.phase !== 'joining') return fail('Names have already been drawn, so joining is closed.', 409);
+        const taken = (list, self) => list.some(p => p.id !== self && nameKey(p.name) === nameKey(name));
+        const takenMsg = `There is already a member named "${name}". Please enter your full name or add your initial. If you joined earlier on another device, use your personal code instead.`;
         if (me){
+          if (meta.closed && name !== me.name) return fail('Joining is closed, so names can no longer be changed. You can still edit your gift hints.', 409);
+          if (nameKey(name) !== nameKey(me.name) && taken(players, me.id)) return fail(takenMsg, 409);
           await s.setJSON(K(g).p(me.id), { ...me, name, likes });
           return json({ token, me: { id: me.id, name, likes } });
         }
+        if (meta.closed) return fail('The organiser has closed joining. Ask them to open it if you still need to join.', 409);
+        if (taken(players)) return fail(takenMsg, 409);
         if (players.length >= MAX_PLAYERS) return fail('This game is full.', 409);
         const id = randCode(10), tok = randCode(12);
         await s.setJSON(K(g).p(id), { id, name, likes, tokenHash: sha(tok), joined: Date.now() });
+        // Two people sending the same name at the same moment: the earlier entry stays.
+        const now = await loadPlayers(g), at = now.findIndex(p => p.id === id);
+        if (at > 0 && taken(now.slice(0, at))){ await s.delete(K(g).p(id)); return fail(takenMsg, 409); }
         return json({ token: tok, me: { id, name, likes } });
       }
 
       /* ---- organiser actions ---- */
       if (route === 'admin' && req.method === 'POST'){
         const ok = await checkPin();
-        if (ok === 'locked') return fail('Too many wrong PINs. Try again in 10 minutes.', 429);
+        if (ok === 'locked') return fail('Too many wrong PINs from this network. Try again in 10 minutes.', 429);
         if (!ok) return fail('Wrong organiser PIN.', 403);
         const act = body.action;
-        if (act === 'verify') return json({ ok: true });
+        if (act === 'verify') return json({ ok: true, key: keyFor(meta) });
+        if (act === 'joining'){
+          if (meta.phase !== 'joining') return fail('Names are already drawn, so joining is closed.', 409);
+          await s.setJSON(K(g).meta, { ...meta, closed: body.open !== true });
+          return json({ ok: true });
+        }
         if (act === 'date'){
           const d = String(body.revealOn || '');
           if (d && !/^\d{4}-\d{2}-\d{2}$/.test(d)) return fail('Invalid date.');
@@ -149,7 +172,7 @@ export function createHandler(getStore){
         }
         if (act === 'reset'){
           await s.delete(K(g).assign);
-          await s.setJSON(K(g).meta, { ...meta, phase: 'joining' });
+          await s.setJSON(K(g).meta, { ...meta, phase: 'joining', closed: false });
           return json({ ok: true });
         }
         return fail('Unknown action.');

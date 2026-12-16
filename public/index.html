@@ -196,6 +196,9 @@ footer svg{color:var(--gold)}
 .waitbox{border-left-color:var(--gold)}
 .countdown div{border-top-color:var(--gold)}
 .org h3{border:0;padding:0}
+.joinctl{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;justify-content:space-between;margin-top:16px;padding:12px 14px;border:1px solid var(--line);background:var(--bg)}
+.joinctl .mute{font-size:13px}
+.joinctl div{flex:1 1 150px}
 .confirm{margin-top:16px;padding:14px;border:1px solid var(--red);background:var(--bg);animation:in .3s both}
 .confirm p{margin:0;font-weight:600}
 
@@ -324,8 +327,8 @@ details summary:focus-visible{outline:2px solid var(--red);outline-offset:3px}
     </div>
 
     <div id="late" class="view" hidden>
-      <h2>Names have been drawn</h2>
-      <p class="mute">You weren't registered before the draw. If you joined on another device, use your personal code. Otherwise ask the organiser to reset the game.</p>
+      <h2 id="lateTitle">Names have been drawn</h2>
+      <p class="mute" id="lateMsg">You weren't registered before the draw. If you joined on another device, use your personal code. Otherwise ask the organiser to reset the game.</p>
       <form id="recover2" class="row">
         <input id="rc2" maxlength="20" autocomplete="off" placeholder="Personal code" style="max-width:220px;text-transform:uppercase">
         <button type="submit">Use my code</button>
@@ -386,6 +389,7 @@ details summary:focus-visible{outline:2px solid var(--red);outline-offset:3px}
       <p class="mute" id="orgMsg"></p>
       <label for="invite">Invite link for your team</label>
       <div class="invite"><input id="invite" readonly><button type="button" class="accent" id="copyInvite">Copy</button></div>
+      <div class="joinctl" id="joinCtl"><div><b id="joinState"></b><br><span class="mute" id="joinHint"></span></div><button type="button" class="ghost" id="joinToggle"></button></div>
       <label for="revealDate">Reveal date</label>
       <input id="revealDate" type="date">
       <div class="row">
@@ -472,13 +476,15 @@ const toast = msg => { const t = $('#toast'); t.textContent = msg; t.classList.a
 /* ---------- data ---------- */
 const G = norm(new URLSearchParams(location.search).get('g'));
 const LS = { get(k){ try { return localStorage.getItem(k); } catch { return null; } }, set(k, v){ try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch {} } };
-let token = LS.get('cmc:t:' + G) || '', pin = LS.get('cmc:pin:' + G) || '';
+let token = LS.get('cmc:t:' + G) || '', pin = LS.get('cmc:pin:' + G) || '', key = LS.get('cmc:key:' + G) || '';
+// The device keeps a long organiser key instead of the PIN itself.
+const setOrg = k => { key = k || ''; pin = ''; LS.set('cmc:key:' + G, key); LS.set('cmc:pin:' + G, ''); };
 let S = null, editing = false, slipOpen = false, pendingAction = null, lastCount = -1, rosterKey = '', pairsKey = '', revealedShown = -1, prevPhase = null, busy = false, rmId = '';
 
 async function api(path, body){
   const h = { 'content-type': 'application/json' };
   if (token) h['x-token'] = token;
-  if (pin) h['x-pin'] = pin;
+  if (key) h['x-key'] = key; else if (pin) h['x-pin'] = pin;
   let r;
   try { r = await fetch('/api/' + path, body ? { method: 'POST', headers: h, body: JSON.stringify({ g: G, ...body }) } : { headers: h, cache: 'no-store' }); }
   catch { throw new Error('Network problem. Check your connection and try again.'); }
@@ -493,7 +499,9 @@ async function doRefresh(){
   if (!G) return;
   try {
     const d = await api('state?g=' + encodeURIComponent(G));
-    if (d.pinError && pin){ pin = ''; LS.set('cmc:pin:' + G, ''); if (S) toast(d.pinError === 'locked' ? 'Organiser tools locked for 10 minutes after wrong PINs.' : 'Organiser PIN no longer valid.'); }
+    if (d.key) setOrg(d.key);
+    else if (key && !d.isAdmin) setOrg('');
+    if (d.pinError && pin){ setOrg(''); if (S) toast(d.pinError === 'locked' ? 'Organiser tools locked for 10 minutes after wrong PINs.' : 'Organiser PIN no longer valid.'); }
     const was = prevPhase; S = d; prevPhase = d.phase;
     if (d.phase === 'joining'){ slipOpen = false; }
     if (was && was !== d.phase){
@@ -547,8 +555,12 @@ function render(){
       : `<button type="button" class="bin" data-rm="${esc(pl.id)}" title="Remove ${esc(pl.name)}" aria-label="Remove ${esc(pl.name)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`}</li>`).join('');
   }
 
-  const view = p === 'joining' ? ((!mine || editing) ? 'join' : 'wait') : (p === 'drawn' ? (mine && S.child ? 'slip' : 'late') : 'reveal');
+  const view = p === 'joining' ? (mine ? (editing ? 'join' : 'wait') : (S.closed ? 'late' : 'join')) : (p === 'drawn' ? (mine && S.child ? 'slip' : 'late') : 'reveal');
   show('#joinWrap', view === 'join'); show('#wait', view === 'wait'); show('#late', view === 'late'); show('#slipBox', view === 'slip'); show('#revealBox', view === 'reveal');
+  $('#lateTitle').textContent = p === 'joining' ? 'Joining is closed' : 'Names have been drawn';
+  $('#lateMsg').textContent = p === 'joining' ? "The organiser has closed joining. If you joined on another device, use your personal code. If you still need to join, ask the organiser to open it."
+    : "You weren't registered before the draw. If you joined on another device, use your personal code. Otherwise ask the organiser to reset the game.";
+  $('#nm').disabled = !!mine && S.closed;
   show('#recoverBox', !mine);
   show('#cancelEdit', !!mine && editing);
   $('#joinTitle').textContent = mine ? 'Edit your details' : 'Add your name';
@@ -586,6 +598,10 @@ function render(){
   show('#org', S.isAdmin); show('#orgLogin', !S.isAdmin);
   if (S.isAdmin){
     $('#invite').value = location.origin + location.pathname + '?g=' + G;
+    show('#joinCtl', p === 'joining');
+    $('#joinState').textContent = S.closed ? 'Joining is closed' : 'Joining is open';
+    $('#joinHint').textContent = S.closed ? 'No one new can join, even with the link.' : 'Close it once your whole team is in.';
+    $('#joinToggle').textContent = S.closed ? 'Open joining' : 'Close joining';
     $('#drawBtn').disabled = p !== 'joining' || list.length < 3;
     $('#revealBtn').disabled = p !== 'drawn';
     if (document.activeElement !== $('#revealDate')) $('#revealDate').value = S.revealOn || '';
@@ -607,7 +623,7 @@ async function join(ev){
     editing = false;
     toast(isNew ? 'You have joined the exchange' : 'Details saved');
     await refresh();
-  } catch (e){ $('#joinErr').textContent = e.message; }
+  } catch (e){ $('#joinErr').textContent = e.message; if (e.status === 409 && !$('#nm').disabled) $('#nm').focus(); }
   $('#joinBtn').disabled = false;
 }
 async function useCode(code, errEl){
@@ -622,7 +638,7 @@ async function useCode(code, errEl){
 async function admin(action, extra = {}){
   $('#orgErr').textContent = '';
   try { const d = await api('admin', { action, ...extra }); await refresh(); return d; }
-  catch (e){ $('#orgErr').textContent = e.message; if (e.status === 403){ pin = ''; LS.set('cmc:pin:' + G, ''); await refresh(); } }
+  catch (e){ $('#orgErr').textContent = e.message; if (e.status === 403){ setOrg(''); await refresh(); } }
 }
 function ask(text, fn){ pendingAction = fn; $('#confirmText').textContent = text; show('#confirmBox', true); }
 async function copy(text, okMsg){
@@ -639,7 +655,7 @@ $('#create').addEventListener('submit', async ev => {
   $('#createBtn').disabled = true;
   try {
     const d = await api('create', { name, pin: p1 });
-    LS.set('cmc:pin:' + d.g, p1);
+    LS.set('cmc:key:' + d.g, d.key);
     location.href = location.pathname + '?g=' + d.g;
   } catch (e){ $('#createErr').textContent = e.message; $('#createBtn').disabled = false; }
 });
@@ -662,10 +678,10 @@ $('#pinForm').addEventListener('submit', async ev => {
   ev.preventDefault();
   $('#pinErr').textContent = '';
   const old = pin; pin = $('#pinIn').value;
-  try { await api('admin', { action: 'verify' }); LS.set('cmc:pin:' + G, pin); $('#pinIn').value = ''; toast('Organiser tools unlocked'); await refresh(); }
+  try { const d = await api('admin', { action: 'verify' }); setOrg(d.key); $('#pinIn').value = ''; toast('Organiser tools unlocked'); await refresh(); }
   catch (e){ pin = old; $('#pinErr').textContent = e.message; }
 });
-$('#lockBtn').addEventListener('click', async () => { pin = ''; LS.set('cmc:pin:' + G, ''); await refresh(); toast('Organiser tools locked on this device'); });
+$('#lockBtn').addEventListener('click', async () => { setOrg(''); await refresh(); toast('Organiser tools locked on this device'); });
 /* Remove a participant: the bin icon asks for confirmation in the same row. */
 const askRemove = id => {
   const back = rmId; rmId = id;
@@ -686,6 +702,12 @@ $('#roster').addEventListener('click', async e => {
   }
 });
 $('#roster').addEventListener('keydown', e => { if (e.key === 'Escape' && rmId) askRemove(''); });
+$('#joinToggle').addEventListener('click', async e => {
+  const open = S.closed; e.target.disabled = true;
+  const d = await admin('joining', { open });
+  if (d) toast(open ? 'Joining is open again' : 'Joining is closed');
+  e.target.disabled = false;
+});
 $('#drawBtn').addEventListener('click', () => ask(`Draw names for all ${S.players.length} participants? Joining closes after the draw.`, () => admin('draw')));
 $('#revealBtn').addEventListener('click', () => ask('Reveal all matches to every participant now?', () => admin('reveal')));
 $('#resetBtn').addEventListener('click', () => ask('Reset the game? All current matches are discarded. Participants remain registered.', () => admin('reset')));

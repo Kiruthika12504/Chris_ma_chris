@@ -181,6 +181,14 @@ aside h3{display:flex;align-items:baseline;justify-content:space-between;gap:12p
 .roster .bin svg{width:20px;height:20px;pointer-events:none}
 .roster .bin:hover,.roster .bin:focus-visible{color:var(--redd);border-color:var(--redd);background:none}
 .rmask{flex:none;display:flex;gap:6px}
+.codebox{display:block!important}
+.coderow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+.coderow button{padding:10px 16px}
+.picks{display:flex;flex-wrap:wrap;gap:8px;padding:12px 0 4px}
+.picks button{min-height:36px;padding:5px 13px;font-size:13px}
+.roster input[type=checkbox]{flex:none;width:22px;height:22px;min-height:0;margin:0 9px;padding:0;accent-color:var(--red);cursor:pointer}
+.names{margin:10px 0 0;padding:10px 10px 10px 38px;max-height:220px;overflow:auto;background:var(--soft);overflow-wrap:anywhere}
+.notice{padding:10px 14px;border-left:3px solid var(--gold);background:var(--soft);font-weight:600}
 .empty{padding:16px 0;color:var(--mute)}
 .org{margin-top:40px;padding:22px;background:var(--soft);border-top:3px solid var(--gold)}
 .eyebrow{color:var(--redd)}
@@ -340,6 +348,7 @@ details summary:focus-visible{outline:2px solid var(--red);outline-offset:3px}
       <div class="eyebrow">Step 2 · Confidential</div>
       <h2>Your Chris Child</h2>
       <p class="mute">Make sure no one can see your screen, then open the card.</p>
+      <p class="notice" id="childNew" hidden>Someone left the game, so your Chris Child has changed. Open the card to see the new name.</p>
       <div class="flip" id="flip" role="button" tabindex="0" aria-label="Open my card">
         <div class="flipin">
           <div class="face front"><span class="seal">CM</span><div><div class="t">Sealed card</div><div class="s" id="tapTxt">Click to open</div></div>
@@ -361,14 +370,21 @@ details summary:focus-visible{outline:2px solid var(--red);outline-offset:3px}
     </div>
 
     <div class="codebox" id="codeBox" hidden>
-      <div><b>Your personal code</b><br><span class="mute">Save it to open your card on another phone or laptop.</span></div>
-      <code id="myCode"></code>
-      <button type="button" class="ghost" id="copyCode">Copy</button>
+      <div><b>Your personal code</b><br><span class="mute">It opens your card on another phone or laptop. Keep it private.</span></div>
+      <div class="coderow"><code id="myCode"></code>
+      <button type="button" class="ghost" id="showCode" aria-pressed="false">Show</button>
+      <button type="button" class="ghost" id="copyCode">Copy</button></div>
     </div>
   </section>
 
   <aside id="side" hidden>
     <h3>Participants <span class="num" id="count">0</span></h3>
+    <div class="picks" id="picks" hidden>
+      <button type="button" class="ghost" id="pickStart">Select several</button>
+      <button type="button" class="ghost" id="pickAll">Select all</button>
+      <button type="button" class="accent" id="pickGo"></button>
+      <button type="button" class="ghost" id="pickStop">Cancel</button>
+    </div>
     <ul class="roster" id="roster"></ul>
     <p class="empty" id="rosterEmpty">No one has joined yet.</p>
 
@@ -399,6 +415,7 @@ details summary:focus-visible{outline:2px solid var(--red);outline-offset:3px}
       <div class="row"><button type="button" class="ghost" id="resetBtn">Reset game</button><button type="button" class="ghost" id="lockBtn">Lock organiser tools</button></div>
       <div class="confirm" id="confirmBox" hidden>
         <p id="confirmText"></p>
+        <ol class="names" id="confirmNames" hidden></ol>
         <div class="row"><button type="button" class="accent" id="confirmYes">Confirm</button><button type="button" class="ghost" id="confirmNo">Cancel</button></div>
       </div>
       <p class="err" id="orgErr"></p>
@@ -406,7 +423,7 @@ details summary:focus-visible{outline:2px solid var(--red);outline-offset:3px}
   </aside>
 </main>
 
-<footer><div class="wrap"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 7V5a4 4 0 018 0v2" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="2" y="7" width="12" height="8" rx="1.5" fill="currentColor"/></svg>Matches are kept on the server and each person can only open their own, not even the organiser can see them before the reveal. The draw forms a single loop, so no one is matched with themselves.</div></footer>
+<footer><div class="wrap"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 7V5a4 4 0 018 0v2" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="2" y="7" width="12" height="8" rx="1.5" fill="currentColor"/></svg>Each person can only open their own match. This site never shows the matches to the organiser before the reveal. The draw forms a single loop, so no one is matched with themselves.</div></footer>
 <div id="shuffle" aria-hidden="true"><div><div class="deck"><div class="env" style="--i:0;--d:0.5"></div><div class="env" style="--i:1;--d:-1"></div><div class="env" style="--i:2;--d:1.5"></div><div class="env" style="--i:3;--d:-0.5"></div><div class="env" style="--i:4;--d:1"></div></div><h2 id="shufT">Shuffling the names</h2><p id="shufS">Drawing a Chris Child for everyone</p></div></div>
 <div id="toast" role="status" aria-live="polite"></div>
 
@@ -479,7 +496,7 @@ const LS = { get(k){ try { return localStorage.getItem(k); } catch { return null
 let token = LS.get('cmc:t:' + G) || '', pin = LS.get('cmc:pin:' + G) || '', key = LS.get('cmc:key:' + G) || '';
 // The device keeps a long organiser key instead of the PIN itself.
 const setOrg = k => { key = k || ''; pin = ''; LS.set('cmc:key:' + G, key); LS.set('cmc:pin:' + G, ''); };
-let S = null, editing = false, slipOpen = false, pendingAction = null, lastCount = -1, rosterKey = '', pairsKey = '', revealedShown = -1, prevPhase = null, busy = false, rmId = '';
+let S = null, editing = false, slipOpen = false, pendingAction = null, lastCount = -1, rosterKey = '', pairsKey = '', revealedShown = -1, prevPhase = null, busy = false, rmId = '', picks = null, pickSure = false, codeShown = false;
 
 async function api(path, body){
   const h = { 'content-type': 'application/json' };
@@ -502,6 +519,7 @@ async function doRefresh(){
     if (d.key) setOrg(d.key);
     else if (key && !d.isAdmin) setOrg('');
     if (d.pinError && pin){ setOrg(''); if (S) toast(d.pinError === 'locked' ? 'Organiser tools locked for 10 minutes after wrong PINs.' : 'Organiser PIN no longer valid.'); }
+    if (S && S.phase === 'drawn' && d.phase === 'drawn' && S.child && d.childNew && d.childNew !== S.childNew){ slipOpen = false; toast('Your Chris Child has changed. Open your card again.'); }
     const was = prevPhase; S = d; prevPhase = d.phase;
     if (d.phase === 'joining'){ slipOpen = false; }
     if (was && was !== d.phase){
@@ -545,20 +563,26 @@ function render(){
   lastCount = list.length;
   $('#topStatus').innerHTML = `${esc(S.name)} · <b>${list.length}</b> participant${list.length === 1 ? '' : 's'}`;
   show('#rosterEmpty', !list.length);
-  const canRemove = S.isAdmin && p === 'joining';
+  const canRemove = S.isAdmin && p !== 'revealed';
+  if (!S.isAdmin || p !== 'joining') picks = null;
+  if (picks) picks = new Set(list.map(pl => pl.id).filter(id => picks.has(id)));
   if (!canRemove || !list.some(pl => pl.id === rmId)) rmId = '';
-  const rk = JSON.stringify([list, mine && mine.id, S.isAdmin, p, rmId]);
+  const rk = JSON.stringify([list, mine && mine.id, S.isAdmin, p, rmId, !!picks]);
   if (rk !== rosterKey){
     rosterKey = rk;
-    $('#roster').innerHTML = list.map((pl, i) => `<li style="--i:${i}" class="${mine && pl.id === mine.id ? 'you' : ''}"><span class="av">${initials(pl.name)}</span><span class="who"><b>${esc(pl.name)}</b><small>${mine && pl.id === mine.id ? 'You' : 'Registered'}</small></span>${!canRemove ? '' : pl.id === rmId
+    $('#roster').innerHTML = list.map((pl, i) => `<li style="--i:${i}" class="${mine && pl.id === mine.id ? 'you' : ''}"><span class="av">${initials(pl.name)}</span><span class="who"><b>${esc(pl.name)}</b><small>${pl.id === rmId && p === 'drawn' ? 'Whoever drew them gets a new match' : mine && pl.id === mine.id ? 'You' : 'Registered'}</small></span>${!canRemove ? '' : picks
+      ? `<input type="checkbox" data-pick="${esc(pl.id)}" aria-label="Select ${esc(pl.name)}"${picks.has(pl.id) ? ' checked' : ''}>` : pl.id === rmId
       ? `<span class="rmask"><button type="button" class="accent" data-rmyes="${esc(pl.id)}" aria-label="Yes, remove ${esc(pl.name)}">Remove</button><button type="button" class="ghost" data-rmno="${esc(pl.id)}">Cancel</button></span>`
       : `<button type="button" class="bin" data-rm="${esc(pl.id)}" title="Remove ${esc(pl.name)}" aria-label="Remove ${esc(pl.name)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`}</li>`).join('');
   }
 
-  const view = p === 'joining' ? (mine ? (editing ? 'join' : 'wait') : (S.closed ? 'late' : 'join')) : (p === 'drawn' ? (mine && S.child ? 'slip' : 'late') : 'reveal');
+  renderPicks();
+
+  const view = p === 'joining' ? (mine ? (editing ? 'join' : 'wait') : (S.closed ? 'late' : 'join')) : (p === 'drawn' ? (mine && S.child ? 'slip' : 'late') : (mine || S.isAdmin ? 'reveal' : 'late'));
   show('#joinWrap', view === 'join'); show('#wait', view === 'wait'); show('#late', view === 'late'); show('#slipBox', view === 'slip'); show('#revealBox', view === 'reveal');
-  $('#lateTitle').textContent = p === 'joining' ? 'Joining is closed' : 'Names have been drawn';
+  $('#lateTitle').textContent = p === 'joining' ? 'Joining is closed' : p === 'drawn' ? 'Names have been drawn' : 'The matches are out';
   $('#lateMsg').textContent = p === 'joining' ? "The organiser has closed joining. If you joined on another device, use your personal code. If you still need to join, ask the organiser to open it."
+    : p === 'revealed' ? 'Only people in this game can see who had whom. If you joined on another device, use your personal code.'
     : "You weren't registered before the draw. If you joined on another device, use your personal code. Otherwise ask the organiser to reset the game.";
   $('#nm').disabled = !!mine && S.closed;
   show('#recoverBox', !mine);
@@ -566,7 +590,10 @@ function render(){
   $('#joinTitle').textContent = mine ? 'Edit your details' : 'Add your name';
   $('#joinBtn').textContent = mine ? 'Save changes' : 'Join the exchange';
   show('#codeBox', !!mine && !!token);
-  $('#myCode').textContent = fmtCode(token);
+  $('#myCode').textContent = codeShown ? fmtCode(token) : '••••-••••-••••';
+  $('#showCode').textContent = codeShown ? 'Hide' : 'Show';
+  $('#showCode').setAttribute('aria-pressed', codeShown);
+  show('#childNew', !!S.childNew);
   if (mine){
     $('#wName').textContent = mine.name.split(/\s+/)[0];
     $('#kvName').textContent = mine.name;
@@ -610,6 +637,17 @@ function render(){
   }
 }
 
+/* Organiser: tick several names and remove them together. */
+function renderPicks(){
+  show('#picks', S.isAdmin && S.phase === 'joining' && S.players.length > 1);
+  const on = !!picks, n = on ? picks.size : 0;
+  if (!n) pickSure = false;
+  show('#pickStart', !on); show('#pickAll', on); show('#pickGo', on); show('#pickStop', on);
+  $('#pickAll').textContent = on && n === S.players.length ? 'Select none' : 'Select all';
+  $('#pickGo').textContent = pickSure ? `Yes, remove ${n}` : n ? `Remove ${n}` : 'Remove';
+  $('#pickGo').disabled = !n;
+}
+
 /* ---------- actions ---------- */
 async function join(ev){
   ev.preventDefault();
@@ -640,7 +678,10 @@ async function admin(action, extra = {}){
   try { const d = await api('admin', { action, ...extra }); await refresh(); return d; }
   catch (e){ $('#orgErr').textContent = e.message; if (e.status === 403){ setOrg(''); await refresh(); } }
 }
-function ask(text, fn){ pendingAction = fn; $('#confirmText').textContent = text; show('#confirmBox', true); }
+function ask(text, fn, names = []){
+  pendingAction = fn; $('#confirmText').textContent = text;
+  $('#confirmNames').innerHTML = names.map(n => `<li>${esc(n)}</li>`).join(''); show('#confirmNames', names.length);
+  show('#confirmBox', true); }
 async function copy(text, okMsg){
   try { await navigator.clipboard.writeText(text); toast(okMsg); }
   catch { toast('Copy failed. Select the text and copy it manually.'); }
@@ -697,18 +738,38 @@ $('#roster').addEventListener('click', async e => {
     const pl = S.players.find(x => x.id === rmyes);
     b.disabled = true;
     const d = await admin('remove', { id: rmyes });
-    if (d) toast(`${pl ? pl.name : 'Participant'} removed`);
+    if (d) toast(`${pl ? pl.name : 'Participant'} removed${S.phase === 'drawn' ? '. One person has a new match.' : ''}`);
     else { toast($('#orgErr').textContent || 'Could not remove. Please try again.'); b.disabled = false; }
   }
 });
 $('#roster').addEventListener('keydown', e => { if (e.key === 'Escape' && rmId) askRemove(''); });
+const setPicks = p => { picks = p; pickSure = false; rmId = ''; $('#roster').classList.add('still'); rosterKey = ''; render(); };
+$('#pickStart').addEventListener('click', () => setPicks(new Set()));
+$('#pickStop').addEventListener('click', () => setPicks(null));
+$('#pickAll').addEventListener('click', () => setPicks(new Set(picks.size === S.players.length ? [] : S.players.map(p => p.id))));
+$('#roster').addEventListener('change', e => {
+  const id = e.target.dataset.pick; if (!id || !picks) return;
+  e.target.checked ? picks.add(id) : picks.delete(id);
+  pickSure = false; renderPicks();
+});
+$('#pickGo').addEventListener('click', async () => {
+  if (!pickSure){ pickSure = true; renderPicks(); return; }
+  $('#pickGo').disabled = true;
+  const d = await admin('remove', { ids: [...picks] });
+  if (d){ toast(`${d.count} removed`); setPicks(null); }
+  else { toast($('#orgErr').textContent || 'Could not remove. Please try again.'); pickSure = false; renderPicks(); }
+});
+$('#showCode').addEventListener('click', () => { codeShown = !codeShown; render(); });
 $('#joinToggle').addEventListener('click', async e => {
   const open = S.closed; e.target.disabled = true;
   const d = await admin('joining', { open });
   if (d) toast(open ? 'Joining is open again' : 'Joining is closed');
   e.target.disabled = false;
 });
-$('#drawBtn').addEventListener('click', () => ask(`Draw names for all ${S.players.length} participants? Joining closes after the draw.`, () => admin('draw')));
+$('#drawBtn').addEventListener('click', () => {
+  const list = S.players.slice();
+  ask(`Check these ${list.length} names. Is everyone here real?`, () => admin('draw', { ids: list.map(p => p.id) }), list.map(p => p.name));
+});
 $('#revealBtn').addEventListener('click', () => ask('Reveal all matches to every participant now?', () => admin('reveal')));
 $('#resetBtn').addEventListener('click', () => ask('Reset the game? All current matches are discarded. Participants remain registered.', () => admin('reset')));
 $('#confirmYes').addEventListener('click', async () => { show('#confirmBox', false); const f = pendingAction; pendingAction = null; if (f) await f(); });

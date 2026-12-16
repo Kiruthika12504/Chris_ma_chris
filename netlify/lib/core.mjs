@@ -4,6 +4,9 @@ import { createHash, randomInt } from 'node:crypto';
 
 const ALPH = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 export const MAX_PLAYERS = 200;
+// New names accepted from one network in 10 minutes: roomy for an office joining together, slow for a script.
+export const JOIN_LIMIT = 60;
+const JOIN_MS = 10 * 60 * 1000;
 const LOCK_FAILS = 8, LOCK_MS = 10 * 60 * 1000;
 
 const json = (d, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
@@ -71,7 +74,8 @@ export function createHandler(getStore){
       const me = token ? players.find(p => p.tokenHash === sha(token)) : null;
 
       // Wrong PINs are counted per network address, so one person guessing doesn't lock out everyone else.
-      const failKey = K(g).fails(sha(meta.salt + (context?.ip || 'unknown')).slice(0, 24));
+      const src = sha(meta.salt + (context?.ip || 'unknown')).slice(0, 24);
+      const failKey = K(g).fails(src);
       const checkPin = async () => {
         if (req.headers.get('x-key') === keyFor(meta)) return true;
         if (!pin) return false;
@@ -92,9 +96,11 @@ export function createHandler(getStore){
           const as = await s.get(K(g).assign, { type: 'json' });
           if (as && me && as.map[me.id]){
             const c = players.find(p => p.id === as.map[me.id]);
+            out.childNew = as.changed?.[me.id] || 0;
             out.child = c ? { name: c.name, likes: c.likes } : { name: 'A former participant', likes: '' };
           }
-          if (meta.phase === 'revealed' && as){
+          // Only people in the game, and the organiser, see the full list.
+          if (meta.phase === 'revealed' && as && (me || admin === true)){
             const ids = Object.keys(as.map), byId = Object.fromEntries(players.map(p => [p.id, p.name]));
             const pairs = []; let cur = ids[0];
             for (let i = 0; i < ids.length && cur; i++){ pairs.push({ from: byId[cur] || 'Someone', to: byId[as.map[cur]] || 'Someone', mine: !!me && (cur === me.id || as.map[cur] === me.id) }); cur = as.map[cur]; }
@@ -120,10 +126,14 @@ export function createHandler(getStore){
         if (meta.closed) return fail('The organiser has closed joining. Ask them to open it if you still need to join.', 409);
         if (taken(players)) return fail(takenMsg, 409);
         if (players.length >= MAX_PLAYERS) return fail('This game is full.', 409);
+        const busyMsg = 'Too many people have joined from this network in the last few minutes. Please try again in 10 minutes, or tell the organiser.';
+        const recent = list => list.filter(p => p.src === src && Date.now() - p.joined < JOIN_MS).length;
+        if (recent(players) >= JOIN_LIMIT) return fail(busyMsg, 429);
         const id = randCode(10), tok = randCode(12);
-        await s.setJSON(K(g).p(id), { id, name, likes, tokenHash: sha(tok), joined: Date.now() });
-        // Two people sending the same name at the same moment: the earlier entry stays.
+        await s.setJSON(K(g).p(id), { id, name, likes, tokenHash: sha(tok), src, joined: Date.now() });
+        // Check again after saving, so requests sent at the same moment can't slip past: the earlier entry stays.
         const now = await loadPlayers(g), at = now.findIndex(p => p.id === id);
+        if (at > 0 && recent(now.slice(0, at)) >= JOIN_LIMIT){ await s.delete(K(g).p(id)); return fail(busyMsg, 429); }
         if (at > 0 && taken(now.slice(0, at))){ await s.delete(K(g).p(id)); return fail(takenMsg, 409); }
         return json({ token: tok, me: { id, name, likes } });
       }
@@ -151,15 +161,32 @@ export function createHandler(getStore){
           return json({ ok: true });
         }
         if (act === 'remove'){
-          if (meta.phase !== 'joining') return fail('Players can only be removed before the draw.', 409);
-          const id = normCode(body.id);
-          if (!players.some(p => p.id === id)) return fail('No such player.', 404);
-          await s.delete(K(g).p(id));
-          return json({ ok: true });
+          const ids = [...new Set((Array.isArray(body.ids) ? body.ids : [body.id]).map(normCode))].filter(id => players.some(p => p.id === id));
+          if (!ids.length) return fail('No such player.', 404);
+          if (meta.phase === 'revealed') return fail('The matches are already revealed, so nobody can be removed.', 409);
+          if (meta.phase === 'drawn'){
+            // Close the gap in the loop: whoever drew the removed person now gives to that person's match. Nobody else changes.
+            if (players.length - ids.length < 3) return fail('At least 3 participants must stay after the draw. Reset the game instead.', 409);
+            const as = await s.get(K(g).assign, { type: 'json' });
+            if (as){
+              as.changed = as.changed || {};
+              for (const id of ids){
+                const giver = Object.keys(as.map).find(k => as.map[k] === id);
+                if (!giver) continue;
+                as.map[giver] = as.map[id]; as.changed[giver] = Date.now();
+                delete as.map[id]; delete as.changed[id];
+              }
+              await s.setJSON(K(g).assign, as);
+            }
+          }
+          await Promise.all(ids.map(id => s.delete(K(g).p(id))));
+          return json({ ok: true, count: ids.length });
         }
         if (act === 'draw'){
           if (meta.phase !== 'joining') return fail('Names are already drawn.', 409);
           if (players.length < 3) return fail('At least 3 participants are needed to draw.', 409);
+          // The organiser confirmed a list of names: if it changed since, make them look again.
+          if (Array.isArray(body.ids) && body.ids.map(normCode).sort().join() !== players.map(p => p.id).sort().join()) return fail('Someone joined or left since you checked the names. Please check the list and draw again.', 409);
           const round = (meta.round || 0) + 1;
           await s.setJSON(K(g).assign, { round, map: drawLoop(players.map(p => p.id)), at: Date.now() });
           await s.setJSON(K(g).meta, { ...meta, phase: 'drawn', round });

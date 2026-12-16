@@ -3,7 +3,7 @@
 import { JSDOM, VirtualConsole } from 'jsdom';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { createHandler, drawLoop, MAX_PLAYERS } from '../netlify/lib/core.mjs';
+import { createHandler, drawLoop, JOIN_LIMIT, MAX_PLAYERS } from '../netlify/lib/core.mjs';
 
 const HTML = readFileSync(fileURLToPath(new URL('../public/index.html', import.meta.url)), 'utf8');
 const BASE = 'https://cmc.test/';
@@ -159,6 +159,51 @@ await section('API: closing joining', async () => {
   ok((await call('state?g=' + g)).data.closed === false, 'reset opens joining again');
 });
 
+await section('API: flooding with fake names', async () => {
+  const { call } = client();
+  const g = (await call('create', { body: { pin: 'secret1' } })).data.g, adm = b => call('admin', { body: { g, pin: 'secret1', ...b } });
+  const r = await Promise.all(Array.from({ length: MAX_PLAYERS }, (_, i) => call('join', { body: { g, name: 'Bot ' + i } })));
+  const inGame = async () => (await call('state?g=' + g)).data.players;
+  ok((await inGame()).length === JOIN_LIMIT && r.filter(x => x.status === 429).length === MAX_PLAYERS - JOIN_LIMIT, `a script firing ${MAX_PLAYERS} names at once gets only ${JOIN_LIMIT} in`);
+  ok((await call('join', { body: { g, name: 'Real person' }, ip: '10.0.0.9' })).status === 200, 'real people on other networks can still join');
+  ok(!JSON.stringify((await call('state?g=' + g)).data).includes('src'), 'the network mark is never sent to the page');
+  const bots = (await inGame()).filter(p => p.name.startsWith('Bot')).map(p => p.id);
+  ok((await call('admin', { body: { g, action: 'remove', ids: bots } })).status === 403, 'removing many needs the organiser');
+  ok((await adm({ action: 'remove', ids: bots })).data.count === JOIN_LIMIT && (await inGame()).map(p => p.name).join() === 'Real person', 'the organiser clears all the fakes in one go and keeps the real person');
+});
+
+await section('API: removing someone after the draw', async () => {
+  let bad = 0, moved = 0;
+  for (let n = 4; n <= 12; n++){
+    const { call, store } = client();
+    const g = (await call('create', { body: { pin: 'secret1' } })).data.g, adm = b => call('admin', { body: { g, pin: 'secret1', ...b } });
+    const ps = []; for (let i = 0; i < n; i++) ps.push((await call('join', { body: { g, name: 'P' + i } })).data);
+    await adm({ action: 'draw' });
+    const kid = async p => (await call('state?g=' + g, { token: p.token })).data;
+    const before = await Promise.all(ps.map(kid)), gone = ps[1], stay = ps.filter(p => p !== gone);
+    const r = await adm({ action: 'remove', id: gone.me.id });
+    const after = await Promise.all(stay.map(kid)), m = JSON.parse(store.m.get(`g/${g}/assign`)).map;
+    const diff = stay.filter((p, i) => after[i].child.name !== before[ps.indexOf(p)].child.name);
+    const told = after.filter(a => a.childNew).length;
+    if (r.status !== 200 || diff.length !== 1 || told !== 1 || JSON.stringify(r.data).includes('P')) moved++;
+    let c = stay[0].me.id, k = 0; do { c = m[c]; k++; } while (c && c !== stay[0].me.id && k <= n);
+    if (k !== n - 1 || after.some(a => a.child.name === a.me.name || a.child.name === 'P1')) bad++;
+    if ((await kid(gone)).me) bad++;
+  }
+  ok(bad === 0, 'everyone left still gives once and receives once, in one loop, for teams of 4 to 12');
+  ok(moved === 0, 'exactly one person gets a new match and is told; the organiser is not told who');
+  const { call } = client();
+  const g = (await call('create', { body: { pin: 'secret1' } })).data.g, adm = b => call('admin', { body: { g, pin: 'secret1', ...b } });
+  const ps = []; for (const n of ['A', 'B', 'C']) ps.push((await call('join', { body: { g, name: n } })).data);
+  ok((await adm({ action: 'draw', ids: [ps[0].me.id, ps[1].me.id] })).status === 409, 'the draw is refused if the list changed after the organiser checked it');
+  ok((await adm({ action: 'draw', ids: ps.map(p => p.me.id) })).status === 200, 'the draw goes ahead when the checked list still matches');
+  ok((await adm({ action: 'remove', id: ps[0].me.id })).status === 409, 'a drawn game cannot drop below 3 people');
+  await adm({ action: 'reveal' });
+  ok((await adm({ action: 'remove', id: ps[0].me.id })).status === 409, 'nobody can be removed after the reveal');
+  ok(!(await call('state?g=' + g)).data.pairs && !(await call('state?g=' + g, { token: 'WRONGCODE123' })).data.pairs, 'after the reveal, someone with only the link does not see the matches');
+  ok((await call('state?g=' + g, { pin: 'secret1' })).data.pairs.length === 3, 'the organiser sees them after the reveal');
+});
+
 await section('API: bad requests', async () => {
   const { h, call } = client();
   ok((await h(new Request(BASE + 'api/join', { method: 'POST', body: 'not json' }))).status === 400, 'broken request body is refused');
@@ -223,6 +268,8 @@ async function teamGame(n){
     await waitFor(() => p.visible('#wait'), 12000, 'waiting view');
     ps.push(p);
   }
+  ok(ps.every(p => p.visible('#codeBox') && !/[A-Z0-9]/.test(p.$('#myCode').textContent)), 'personal codes are hidden until you press Show');
+  ps.forEach(p => p.$('#showCode').click());
   ok(ps.every(p => p.visible('#codeBox') && /^[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(p.$('#myCode').textContent)), `all ${n} joined and each sees a personal code`);
   ps.forEach(p => p.poke()); org.poke();
   await waitFor(() => [...ps, org].every(p => p.$('#count').textContent === String(n)), 12000, 'roster sync');
@@ -265,13 +312,30 @@ async function teamGame(n){
 
   org.$('#revealDate').value = '2026-12-24'; org.$('#revealDate').dispatchEvent(new org.w.Event('change'));
   await waitFor(() => store.m.get(`g/${g}/meta`).includes('2026-12-24'), 12000, 'date saved');
-  org.$('#drawBtn').click(); org.$('#confirmYes').click();
+  // clear two fakes together
+  org.$('#joinToggle').click(); await waitFor(() => org.$('#joinState').textContent === 'Joining is open', 12000, 'joining reopened');
+  const bots = createHandler(() => store);
+  for (const name of ['Fake 1', 'Fake 2']) await bots(new Request(BASE + 'api/join', { method: 'POST', body: JSON.stringify({ g, name }) }));
+  org.poke(); await waitFor(() => org.$('#count').textContent === String(n + 2), 12000, 'fakes listed');
+  org.$('#pickStart').click();
+  const tick = [...org.w.document.querySelectorAll('#roster [data-pick]')].filter(c => c.getAttribute('aria-label').startsWith('Select Fake'));
+  tick.forEach(c => { c.checked = true; c.dispatchEvent(new org.w.Event('change', { bubbles: true })); });
+  org.$('#pickGo').click();
+  ok(org.$('#pickGo').textContent === 'Yes, remove 2' && org.$('#count').textContent === String(n + 2), 'removing several asks once more first');
+  org.$('#pickGo').click();
+  await waitFor(() => org.$('#count').textContent === String(n) && org.visible('#pickStart'), 12000, 'fakes removed');
+  ok(names.every(nm => org.$('#roster').textContent.includes(nm)), 'only the ticked names are removed');
+  ok(!ps[0].visible('#picks'), 'players do not see the select tools');
+
+  org.$('#drawBtn').click();
+  ok(org.$('#confirmNames').children.length === n && !org.$('#confirmNames').innerHTML.includes('<img'), 'the organiser checks every name before the draw');
+  org.$('#confirmYes').click();
   await waitFor(() => JSON.parse(store.m.get(`g/${g}/meta`)).phase === 'drawn', 12000, 'drawn');
   ps.forEach(p => p.poke());
   await waitFor(() => ps.every(p => p.visible('#slipBox') && p.$('#childName').textContent), 15000, 'cards ready');
   const kids = ps.map(p => p.$('#childName').textContent);
   ok(kids.every((k, i) => k !== names[i]), 'nobody drew themselves');
-  ok(!org.$('#roster .bin'), 'remove icons disappear once names are drawn');
+  ok(!ps[0].$('#roster .bin') && !org.visible('#picks'), 'after the draw players still have no remove icon');
   ok(new Set(kids).size === n && kids.every(k => names.includes(k)), 'every name was drawn exactly once');
   ok(ps[0].$('#childLikes').textContent.startsWith('Gift hints: hint'), 'the card shows the Chris Child’s hints');
   ok(ps[0].$('#revealOn1').textContent.includes('Reveal on'), 'players see the reveal date');
@@ -279,6 +343,7 @@ async function teamGame(n){
 
   ps[0].$('#toggleSlip').click();
   ok(ps[0].$('#flip').classList.contains('open'), 'Open card flips the card');
+  ok(!ps[0].visible('#childNew'), 'no "changed" notice when nothing changed');
 
   // second device with personal code
   const code = ps[4 % n].$('#myCode').textContent;
@@ -298,6 +363,10 @@ async function teamGame(n){
   [...ps, dev3].forEach(p => p.poke());
   await waitFor(() => ps.every(p => p.$('#pairs').children.length === n), 15000, 'reveal list');
   ok(ps.every(p => p.visible('#revealBox')), 'everyone sees the reveal');
+  await waitFor(() => dev3.$('#lateTitle').textContent === 'The matches are out', 12000, 'outsider view');
+  ok(!dev3.visible('#revealBox') && !dev3.$('#pairs').children.length, 'someone who is not in the game does not see the matches');
+  org.poke(); await waitFor(() => org.visible('#revealBox'), 12000, 'organiser reveal');
+  ok(!org.$('#roster .bin'), 'remove icons disappear after the reveal');
   ok(ps.every(p => p.$('#pairs').querySelectorAll('li.me').length === 2), 'each person’s own two pairs are highlighted');
   const text = [...ps[0].$('#pairs').children].map(li => li.textContent);
   ok(names.every((nm, i) => text.some(t => t.startsWith(String(text.findIndex(x => x === t) + 1).padStart(2, '0') + nm) && t.endsWith(kids[i]))), 'revealed pairs match what each person drew');

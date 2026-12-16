@@ -303,6 +303,7 @@ function render(){
     : p === 'revealed' ? 'Only people in this game can see who had whom. If you joined on another device, use your personal code.'
     : "You weren't registered before the draw. If you joined on another device, use your personal code. Otherwise ask the organiser to reset the game.";
   $('#nm').disabled = !!mine && S.closed;
+  document.documentElement.classList.toggle('intro', view === 'join' && !mine);
   show('#recoverBox', !mine);
   show('#cancelEdit', !!mine && editing);
   $('#joinTitle').textContent = mine ? 'Edit your details' : 'Add your name';

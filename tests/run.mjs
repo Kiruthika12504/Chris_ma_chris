@@ -242,6 +242,7 @@ async function teamGame(n){
   // organiser uses the landing page
   const land = openPage(store);
   await waitFor(() => land.visible('#create'), 12000, 'create form');
+  ok(!land.w.document.documentElement.classList.contains('game'), 'the start page keeps the full banner');
   land.$('#gname').value = 'Team ' + n; land.$('#gpin').value = 'secret9'; land.$('#gpin2').value = 'secret8';
   land.submit('#create'); await sleep(20);
   ok(land.$('#createErr').textContent.includes("don't match"), 'create form catches mismatched PINs');
@@ -263,11 +264,13 @@ async function teamGame(n){
   for (let i = 0; i < n; i++){
     const p = openPage(store, { g });
     await waitFor(() => p.visible('#joinWrap'), 12000, 'join form');
+    if (!i) ok(p.w.document.documentElement.classList.contains('intro'), 'newcomers see what the game is about');
     p.$('#nm').value = names[i]; p.$('#lk').value = 'hint ' + (i + 1);
     p.submit('#join');
     await waitFor(() => p.visible('#wait'), 12000, 'waiting view');
     ps.push(p);
   }
+  ok(ps.every(p => p.w.document.documentElement.classList.contains('game') && !p.w.document.documentElement.classList.contains('intro')), 'inside a game the banner is slim, and the intro text goes once you have joined');
   ok(ps.every(p => p.visible('#codeBox') && !/[A-Z0-9]/.test(p.$('#myCode').textContent)), 'personal codes are hidden until you press Show');
   ps.forEach(p => p.$('#showCode').click());
   ok(ps.every(p => p.visible('#codeBox') && /^[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(p.$('#myCode').textContent)), `all ${n} joined and each sees a personal code`);

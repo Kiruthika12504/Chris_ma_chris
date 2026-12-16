@@ -392,6 +392,20 @@ async function teamGame(n){
 await section('End to end: team of 3', () => teamGame(3));
 await section('End to end: team of 10', () => teamGame(10));
 await section('End to end: team of 30', () => teamGame(30));
+await section('Page: hidden means hidden, and quiet pages rest', async () => {
+  const css = HTML.slice(HTML.indexOf('<style>'), HTML.indexOf('</style>'));
+  const forced = (css.match(/[^{}]*\{[^{}]*display:(?!none)[a-z-]+\s*!important[^{}]*\}/g) || []);
+  ok(forced.length === 0, 'no style forces a hidden part of the page to show');
+  const land = openPage(memStore());
+  await waitFor(() => land.visible('#create'), 12000, 'start page');
+  ok(!land.visible('#codeBox'), 'the personal code box is not on the start page');
+  land.close();
+  const delay = new Function('return ' + HTML.match(/const pollDelay = (.*?);\n/)[1])();
+  ok(delay(0) === 5000 && delay(2 * 6e4) === 15000 && delay(10 * 6e4) === 60000 && delay(36e5) === 300000, 'checks slow from every 5 seconds to every 5 minutes when nothing happens');
+  let t = 0, n = 0; while (t < 8 * 36e5){ t += delay(t); n++; }
+  ok(n < 200, `a page left open for 8 hours checks ${n} times instead of 5,760`);
+});
+
 await section('End to end: invalid link', async () => {
   const p = openPage(memStore(), { g: 'NOPE99' });
   await waitFor(() => p.visible('#notfound'), 12000, 'not found view');

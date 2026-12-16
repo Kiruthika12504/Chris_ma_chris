@@ -68,6 +68,37 @@ h2{font-size:clamp(28px,4vw,36px)}h3{font-size:22px}
 .art{min-height:250px}
 @media(max-width:820px){.art{display:none}}
 
+body{overflow-wrap:break-word}
+.pins{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 14px}
+.pinnote{font-size:14px}
+/* start page on a laptop: design on the left, form on the right, both in view */
+@media(min-width:900px){
+  html:not(.game) body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto 1fr auto;min-height:100vh}
+  html:not(.game) .top,html:not(.game) footer{grid-column:1/-1}
+  html:not(.game) .hero{display:flex}
+  html:not(.game) .hero .wrap{display:flex;flex-direction:column;align-items:stretch;gap:8px;width:100%;max-width:none;margin:0;padding:26px 36px 20px max(20px,calc((100vw - 1240px)/2 + 20px))}
+  html:not(.game) .art{flex:1 1 150px;min-height:150px;max-height:340px}
+  html:not(.game) main.wrap{grid-template-columns:minmax(0,1fr);width:100%;max-width:none;margin:0;align-self:center;padding:24px max(20px,calc((100vw - 1240px)/2 + 20px)) 28px 44px}
+  html:not(.game) .panel{min-height:0}
+}
+@media(max-width:899px){
+  html:not(.game) .greet,html:not(.game) .steps,html:not(.game) .art{display:none}
+  html:not(.game) .hero .wrap{display:block;padding-top:18px;padding-bottom:24px}
+  html:not(.game) .hero h1{margin-top:0}
+  html:not(.game) .lede{font-size:15px;margin-top:8px}
+  html:not(.game) main.wrap{padding-top:26px}
+}
+
+/* organiser tools sit above the list, so a long list never pushes them away */
+#org{margin:0 0 34px;padding:18px 20px}
+#org label{margin-top:14px}
+#org .row{margin-top:14px}
+.daterow{display:flex;align-items:center;gap:14px;margin-top:14px}
+#org .daterow label{flex:none;margin:0}
+.game #join label{margin-top:14px}
+.game #join textarea{min-height:76px}
+.game #join .row{margin-top:16px}
+
 /* inside a game: a slim strip with the progress only */
 .game .brand{font-family:"Sofia Sans Condensed","Instrument Sans",sans-serif;font-weight:800;font-size:26px;line-height:1;color:#fff}
 .game .brand svg{width:20px;height:20px}
@@ -189,6 +220,8 @@ button:disabled{opacity:.4;cursor:not-allowed}
 @keyframes row{from{opacity:0;transform:translateX(-14px)}}
 .pairs .n{color:var(--mute);font-size:13px;font-variant-numeric:tabular-nums}
 .pairs .a{font-weight:600}
+.pairs li>span{overflow-wrap:anywhere}
+@media(max-width:560px){.pairs li{grid-template-columns:1.6em minmax(0,1fr) 22px minmax(0,1fr);gap:8px}}
 .pairs .arr{color:var(--red)}
 .pairs li.me{background:var(--soft);box-shadow:inset 3px 0 0 var(--red)}
 .pairs li.me .n{padding-left:8px}
@@ -212,7 +245,6 @@ aside h3{display:flex;align-items:baseline;justify-content:space-between;gap:12p
 .roster .bin svg{width:20px;height:20px;pointer-events:none}
 .roster .bin:hover,.roster .bin:focus-visible{color:var(--redd);border-color:var(--redd);background:none}
 .rmask{flex:none;display:flex;gap:6px}
-.codebox{display:block!important}
 .coderow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
 .coderow button{padding:10px 16px}
 .picks{display:flex;flex-wrap:wrap;gap:8px;padding:12px 0 4px}
@@ -230,7 +262,7 @@ aside h3{border-bottom-color:var(--gold)!important}
 .roster li.you .av{background:var(--pine)!important;border-color:var(--gold)!important;color:var(--gold2)!important}
 .num{color:var(--red)}
 footer{background:var(--pine2);color:#b9c9c0;border-top:0}
-footer .wrap{color:#b9c9c0}
+footer .wrap{color:#b9c9c0!important}
 footer svg{color:var(--gold)}
 .waitbox{border-left-color:var(--gold)}
 .countdown div{border-top-color:var(--gold)}
@@ -260,7 +292,7 @@ details summary{cursor:pointer;font-weight:600;color:var(--ink);min-height:44px;
 details summary:focus-visible{outline:2px solid var(--red);outline-offset:3px}
 .codebox{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:14px;align-items:center;margin-top:32px;padding:16px 18px;background:var(--soft);border-left:3px solid var(--gold)}
 .codebox code{font:700 18px/1 ui-monospace,Consolas,monospace;letter-spacing:.06em;color:var(--ink);background:var(--bg);border:1px dashed var(--gold);padding:10px 12px;border-radius:4px}
-@media(max-width:560px){.codebox{grid-template-columns:minmax(0,1fr) auto}.codebox>div{grid-column:1/-1}}
+.codebox{display:block}
 .invite{display:flex;gap:8px}.invite input{font-size:14px}
 .btnlink{display:inline-flex;align-items:center;min-height:46px;padding:10px 22px;border-radius:4px;background:var(--ink);color:var(--bg);text-decoration:none;font-weight:600}
 .btnlink:hover{background:var(--red);color:#fff}
@@ -318,13 +350,16 @@ details summary:focus-visible{outline:2px solid var(--red);outline-offset:3px}
     <form id="create" class="view" hidden>
       <div class="eyebrow">For the organiser</div>
       <h2>Start a Chris Ma Chris for your team</h2>
-      <p class="mute">Create the game, then send the invite link to your team. Players don't need this page: they join from your link.</p>
+      <p class="mute">Create the game, then share the invite link. Your team joins from that link.</p>
       <label for="gname">Game name</label>
       <input id="gname" maxlength="60" placeholder="e.g. Design team Chris Ma Chris 2026">
-      <label for="gpin">Organiser PIN <span>(at least 6 characters, keep it private)</span></label>
-      <input id="gpin" type="password" autocomplete="new-password" minlength="6" required>
-      <label for="gpin2">Confirm PIN</label>
-      <input id="gpin2" type="password" autocomplete="new-password" minlength="6" required>
+      <div class="pins">
+        <div><label for="gpin">Organiser PIN</label>
+        <input id="gpin" type="password" placeholder="6+ characters" autocomplete="new-password" minlength="6" required></div>
+        <div><label for="gpin2">Confirm PIN</label>
+        <input id="gpin2" type="password" autocomplete="new-password" minlength="6" required></div>
+      </div>
+      <p class="mute pinnote">Keep the PIN private. You need it to manage the game from another device.</p>
       <div class="row"><button type="submit" class="accent" id="createBtn">Create game</button></div>
       <p class="err" id="createErr"></p>
     </form>
@@ -410,6 +445,27 @@ details summary:focus-visible{outline:2px solid var(--red);outline-offset:3px}
   </section>
 
   <aside id="side" hidden>
+    <section class="org" id="org" hidden>
+      <div class="eyebrow">Organiser only</div>
+      <h3>Manage the exchange</h3>
+      <p class="mute" id="orgMsg"></p>
+      <label for="invite">Invite link for your team</label>
+      <div class="invite"><input id="invite" readonly><button type="button" class="accent" id="copyInvite">Copy</button></div>
+      <div class="joinctl" id="joinCtl"><div><b id="joinState"></b><br><span class="mute" id="joinHint"></span></div><button type="button" class="ghost" id="joinToggle"></button></div>
+      <div class="daterow"><label for="revealDate">Reveal date</label>
+      <input id="revealDate" type="date"></div>
+      <div class="row">
+        <button type="button" id="drawBtn">Draw names</button>
+        <button type="button" class="accent" id="revealBtn">Reveal all</button>
+      </div>
+      <div class="row"><button type="button" class="ghost" id="resetBtn">Reset game</button><button type="button" class="ghost" id="lockBtn">Lock organiser tools</button></div>
+      <div class="confirm" id="confirmBox" hidden>
+        <p id="confirmText"></p>
+        <ol class="names" id="confirmNames" hidden></ol>
+        <div class="row"><button type="button" class="accent" id="confirmYes">Confirm</button><button type="button" class="ghost" id="confirmNo">Cancel</button></div>
+      </div>
+      <p class="err" id="orgErr"></p>
+    </section>
     <h3>Participants <span class="num" id="count">0</span></h3>
     <div class="picks" id="picks" hidden>
       <button type="button" class="ghost" id="pickStart">Select several</button>
@@ -431,27 +487,6 @@ details summary:focus-visible{outline:2px solid var(--red);outline-offset:3px}
       </details>
     </section>
 
-    <section class="org" id="org" hidden>
-      <div class="eyebrow">Organiser only</div>
-      <h3>Manage the exchange</h3>
-      <p class="mute" id="orgMsg"></p>
-      <label for="invite">Invite link for your team</label>
-      <div class="invite"><input id="invite" readonly><button type="button" class="accent" id="copyInvite">Copy</button></div>
-      <div class="joinctl" id="joinCtl"><div><b id="joinState"></b><br><span class="mute" id="joinHint"></span></div><button type="button" class="ghost" id="joinToggle"></button></div>
-      <label for="revealDate">Reveal date</label>
-      <input id="revealDate" type="date">
-      <div class="row">
-        <button type="button" id="drawBtn">Draw names</button>
-        <button type="button" class="accent" id="revealBtn">Reveal all</button>
-      </div>
-      <div class="row"><button type="button" class="ghost" id="resetBtn">Reset game</button><button type="button" class="ghost" id="lockBtn">Lock organiser tools</button></div>
-      <div class="confirm" id="confirmBox" hidden>
-        <p id="confirmText"></p>
-        <ol class="names" id="confirmNames" hidden></ol>
-        <div class="row"><button type="button" class="accent" id="confirmYes">Confirm</button><button type="button" class="ghost" id="confirmNo">Cancel</button></div>
-      </div>
-      <p class="err" id="orgErr"></p>
-    </section>
   </aside>
 </main>
 
@@ -548,6 +583,8 @@ async function doRefresh(){
   if (!G) return;
   try {
     const d = await api('state?g=' + encodeURIComponent(G));
+    lastCheck = Date.now();
+    if (JSON.stringify(d) !== JSON.stringify(S)) lastActive = Date.now();
     if (d.key) setOrg(d.key);
     else if (key && !d.isAdmin) setOrg('');
     if (d.pinError && pin){ setOrg(''); if (S) toast(d.pinError === 'locked' ? 'Organiser tools locked for 10 minutes after wrong PINs.' : 'Organiser PIN no longer valid.'); }
@@ -566,9 +603,20 @@ async function doRefresh(){
   }
 }
 let pollT = null;
-const startPoll = () => { if (!pollT) pollT = setInterval(() => { if (!document.hidden) refresh(); }, 5000); };
-const stopPoll = () => { clearInterval(pollT); pollT = null; };
-document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+/* Check often while things are happening, then slow down: every check uses hosting credits. */
+const pollDelay = idle => idle < 6e4 ? 5000 : idle < 3e5 ? 15000 : idle < 18e5 ? 60000 : 300000;
+let lastActive = Date.now(), lastCheck = 0, stopped = false;
+const schedule = () => { clearTimeout(pollT); if (!stopped) pollT = setTimeout(async () => { if (!document.hidden) await refresh(); schedule(); }, pollDelay(Date.now() - lastActive)); };
+const startPoll = () => { stopped = false; schedule(); };
+const stopPoll = () => { stopped = true; clearTimeout(pollT); };
+/* Coming back to the page, or touching it after a quiet spell, checks straight away. */
+const wake = () => {
+  const slow = pollDelay(Date.now() - lastActive) > 5000;
+  lastActive = Date.now();
+  if (slow && G && !stopped){ if (Date.now() - lastCheck > 5000) refresh(); schedule(); }
+};
+['pointerdown', 'keydown'].forEach(e => document.addEventListener(e, wake));
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !stopped){ lastActive = Date.now(); refresh(); if (G) schedule(); } });
 
 function countdown(){
   const box = $('#countdown');
@@ -665,7 +713,7 @@ function render(){
     $('#drawBtn').disabled = p !== 'joining' || list.length < 3;
     $('#revealBtn').disabled = p !== 'drawn';
     if (document.activeElement !== $('#revealDate')) $('#revealDate').value = S.revealOn || '';
-    $('#orgMsg').textContent = p === 'joining' ? (list.length < 3 ? `At least 3 participants are needed to draw. ${list.length} so far.` : `${list.length} participants registered. Draw once everyone has joined.`)
+    $('#orgMsg').textContent = p === 'joining' ? (list.length < 3 ? `At least 3 participants are needed to draw. ${list.length} so far.` : S.closed ? `${list.length} registered, joining closed. Ready to draw.` : `${list.length} registered. Draw once everyone is in.`)
       : p === 'drawn' ? 'Names are drawn. Use Reveal all on the final day.' : 'Revealed. Reset to run another round.';
   }
 }

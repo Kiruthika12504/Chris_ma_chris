@@ -8,6 +8,12 @@ A secret gift exchange for teams (Chris Mom / Chris Child). The organiser create
 - `netlify/lib/core.mjs`: game rules, draw and access checks. Data lives in Netlify Blobs.
 - `tests/run.mjs`: API unit tests plus end-to-end runs of the real page for teams of 3, 10 and 30.
 
+## Good to know
+- The organiser can close joining, remove people (one or several), and remove a fake even after the draw: only the person who drew them gets a new match.
+- Names must be unique within a game. One network can add at most 60 new names in 10 minutes.
+- Open pages check for news every 5 seconds while things change, slowing to every 5 minutes when quiet, to save Netlify credits.
+- Every push to `main` publishes the site and uses 15 Netlify credits, so group changes together.
+
 ## Commands
 ```
 npm install

@@ -175,6 +175,12 @@ aside h3{display:flex;align-items:baseline;justify-content:space-between;gap:12p
 .roster .who{flex:1}.roster b{font-weight:600;display:block;line-height:1.25}
 .roster small{color:var(--mute);font-size:13px}
 .roster button{min-height:34px;padding:4px 12px;font-size:13px}
+.roster .who{min-width:0;overflow-wrap:anywhere}
+.roster.still li{animation:none}
+.roster .bin{flex:none;width:40px;height:40px;min-height:40px;padding:0;display:grid;place-items:center;background:none;border:1px solid transparent;color:var(--mute);border-radius:4px;box-shadow:none}
+.roster .bin svg{width:20px;height:20px;pointer-events:none}
+.roster .bin:hover,.roster .bin:focus-visible{color:var(--redd);border-color:var(--redd);background:none}
+.rmask{flex:none;display:flex;gap:6px}
 .empty{padding:16px 0;color:var(--mute)}
 .org{margin-top:40px;padding:22px;background:var(--soft);border-top:3px solid var(--gold)}
 .eyebrow{color:var(--redd)}
@@ -467,7 +473,7 @@ const toast = msg => { const t = $('#toast'); t.textContent = msg; t.classList.a
 const G = norm(new URLSearchParams(location.search).get('g'));
 const LS = { get(k){ try { return localStorage.getItem(k); } catch { return null; } }, set(k, v){ try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch {} } };
 let token = LS.get('cmc:t:' + G) || '', pin = LS.get('cmc:pin:' + G) || '';
-let S = null, editing = false, slipOpen = false, pendingAction = null, lastCount = -1, rosterKey = '', pairsKey = '', revealedShown = -1, prevPhase = null, busy = false;
+let S = null, editing = false, slipOpen = false, pendingAction = null, lastCount = -1, rosterKey = '', pairsKey = '', revealedShown = -1, prevPhase = null, busy = false, rmId = '';
 
 async function api(path, body){
   const h = { 'content-type': 'application/json' };
@@ -531,10 +537,14 @@ function render(){
   lastCount = list.length;
   $('#topStatus').innerHTML = `${esc(S.name)} · <b>${list.length}</b> participant${list.length === 1 ? '' : 's'}`;
   show('#rosterEmpty', !list.length);
-  const rk = JSON.stringify([list, mine && mine.id, S.isAdmin, p]);
+  const canRemove = S.isAdmin && p === 'joining';
+  if (!canRemove || !list.some(pl => pl.id === rmId)) rmId = '';
+  const rk = JSON.stringify([list, mine && mine.id, S.isAdmin, p, rmId]);
   if (rk !== rosterKey){
     rosterKey = rk;
-    $('#roster').innerHTML = list.map((pl, i) => `<li style="--i:${i}" class="${mine && pl.id === mine.id ? 'you' : ''}"><span class="av">${initials(pl.name)}</span><span class="who"><b>${esc(pl.name)}</b><small>${mine && pl.id === mine.id ? 'You' : 'Registered'}</small></span>${S.isAdmin && p === 'joining' ? `<button type="button" class="ghost" data-rm="${esc(pl.id)}" data-nm="${esc(pl.name)}">Remove</button>` : ''}</li>`).join('');
+    $('#roster').innerHTML = list.map((pl, i) => `<li style="--i:${i}" class="${mine && pl.id === mine.id ? 'you' : ''}"><span class="av">${initials(pl.name)}</span><span class="who"><b>${esc(pl.name)}</b><small>${mine && pl.id === mine.id ? 'You' : 'Registered'}</small></span>${!canRemove ? '' : pl.id === rmId
+      ? `<span class="rmask"><button type="button" class="accent" data-rmyes="${esc(pl.id)}" aria-label="Yes, remove ${esc(pl.name)}">Remove</button><button type="button" class="ghost" data-rmno="${esc(pl.id)}">Cancel</button></span>`
+      : `<button type="button" class="bin" data-rm="${esc(pl.id)}" title="Remove ${esc(pl.name)}" aria-label="Remove ${esc(pl.name)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`}</li>`).join('');
   }
 
   const view = p === 'joining' ? ((!mine || editing) ? 'join' : 'wait') : (p === 'drawn' ? (mine && S.child ? 'slip' : 'late') : 'reveal');
@@ -656,10 +666,26 @@ $('#pinForm').addEventListener('submit', async ev => {
   catch (e){ pin = old; $('#pinErr').textContent = e.message; }
 });
 $('#lockBtn').addEventListener('click', async () => { pin = ''; LS.set('cmc:pin:' + G, ''); await refresh(); toast('Organiser tools locked on this device'); });
-$('#roster').addEventListener('click', e => {
-  const id = e.target.dataset && e.target.dataset.rm; if (!id) return;
-  ask(`Remove ${e.target.dataset.nm || 'this participant'} from the exchange?`, () => admin('remove', { id }));
+/* Remove a participant: the bin icon asks for confirmation in the same row. */
+const askRemove = id => {
+  const back = rmId; rmId = id;
+  $('#roster').classList.add('still'); render();
+  const b = $(id ? `[data-rmno="${id}"]` : `[data-rm="${back}"]`); if (b) b.focus();
+};
+$('#roster').addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const { rm, rmyes, rmno } = b.dataset;
+  if (rm) askRemove(rm);
+  else if (rmno) askRemove('');
+  else if (rmyes){
+    const pl = S.players.find(x => x.id === rmyes);
+    b.disabled = true;
+    const d = await admin('remove', { id: rmyes });
+    if (d) toast(`${pl ? pl.name : 'Participant'} removed`);
+    else { toast($('#orgErr').textContent || 'Could not remove. Please try again.'); b.disabled = false; }
+  }
 });
+$('#roster').addEventListener('keydown', e => { if (e.key === 'Escape' && rmId) askRemove(''); });
 $('#drawBtn').addEventListener('click', () => ask(`Draw names for all ${S.players.length} participants? Joining closes after the draw.`, () => admin('draw')));
 $('#revealBtn').addEventListener('click', () => ask('Reveal all matches to every participant now?', () => admin('reveal')));
 $('#resetBtn').addEventListener('click', () => ask('Reset the game? All current matches are discarded. Participants remain registered.', () => admin('reset')));

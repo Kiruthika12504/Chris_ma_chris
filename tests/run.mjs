@@ -194,6 +194,27 @@ async function teamGame(n){
   await waitFor(() => ps[1].$('#pinErr').textContent, 12000, 'pin error');
   ok(ps[1].$('#pinErr').textContent.includes('Wrong') && !ps[1].visible('#org'), 'a wrong organiser PIN is rejected on screen');
 
+  // a prank entry: only the organiser can bin it, after confirming in the row
+  const prank = openPage(store, { g });
+  await waitFor(() => prank.visible('#joinWrap'), 12000, 'prank join form');
+  prank.$('#nm').value = 'Mickey "Mouse"'; prank.submit('#join');
+  await waitFor(() => prank.visible('#wait'), 12000, 'prank joined');
+  org.poke(); ps[0].poke();
+  await waitFor(() => [org, ps[0]].every(p => p.$('#count').textContent === String(n + 1)), 12000, 'prank entry listed');
+  ok(org.w.document.querySelectorAll('#roster .bin').length === n + 1 && !ps[0].$('#roster .bin') && !prank.$('#roster .bin'), 'only the organiser sees a remove icon beside each name');
+  const bin = () => [...org.w.document.querySelectorAll('#roster .bin')].find(b => b.getAttribute('aria-label') === 'Remove Mickey "Mouse"');
+  bin().click();
+  ok(org.w.document.querySelectorAll('#roster [data-rmyes]').length === 1, 'the icon asks for confirmation in that row');
+  org.$('#roster [data-rmno]').click(); await sleep(20);
+  ok(!!bin() && org.$('#count').textContent === String(n + 1), 'Cancel keeps the participant');
+  bin().click(); org.$('#roster [data-rmyes]').click();
+  await waitFor(() => org.$('#count').textContent === String(n), 12000, 'prank entry removed');
+  ps[0].poke(); prank.poke();
+  await waitFor(() => ps[0].$('#count').textContent === String(n) && prank.visible('#joinWrap'), 12000, 'removal synced');
+  ok(!ps[0].$('#roster').textContent.includes('Mickey') && names.every(nm => org.$('#roster').textContent.includes(nm)), 'only that entry is removed, on every screen');
+  ok(prank.errors.length === 0, 'no script errors on the removed person’s screen');
+  prank.close();
+
   org.$('#revealDate').value = '2026-12-24'; org.$('#revealDate').dispatchEvent(new org.w.Event('change'));
   await waitFor(() => store.m.get(`g/${g}/meta`).includes('2026-12-24'), 12000, 'date saved');
   org.$('#drawBtn').click(); org.$('#confirmYes').click();
@@ -202,6 +223,7 @@ async function teamGame(n){
   await waitFor(() => ps.every(p => p.visible('#slipBox') && p.$('#childName').textContent), 15000, 'cards ready');
   const kids = ps.map(p => p.$('#childName').textContent);
   ok(kids.every((k, i) => k !== names[i]), 'nobody drew themselves');
+  ok(!org.$('#roster .bin'), 'remove icons disappear once names are drawn');
   ok(new Set(kids).size === n && kids.every(k => names.includes(k)), 'every name was drawn exactly once');
   ok(ps[0].$('#childLikes').textContent.startsWith('Gift hints: hint'), 'the card shows the Chris Child’s hints');
   ok(ps[0].$('#revealOn1').textContent.includes('Reveal on'), 'players see the reveal date');

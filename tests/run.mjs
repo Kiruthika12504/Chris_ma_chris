@@ -295,8 +295,9 @@ async function teamGame(n){
   await waitFor(() => prank.visible('#wait'), 12000, 'prank joined');
   org.poke(); ps[0].poke();
   await waitFor(() => [org, ps[0]].every(p => p.$('#count').textContent === String(n + 1)), 12000, 'prank entry listed');
-  ok(org.w.document.querySelectorAll('#roster .bin').length === n + 1 && !ps[0].$('#roster .bin') && !prank.$('#roster .bin'), 'only the organiser sees a remove icon beside each name');
-  const bin = () => [...org.w.document.querySelectorAll('#roster .bin')].find(b => b.getAttribute('aria-label') === 'Remove Mickey "Mouse"');
+  ok(org.w.document.querySelectorAll('#roster [data-rm]').length === n + 1 && !ps[0].$('#roster .bin') && !prank.$('#roster .bin'), 'only the organiser sees a remove icon beside each name');
+  ok(org.w.document.querySelectorAll('#roster [data-nc]').length === n + 1, 'the organiser also sees a new-code key beside each name');
+  const bin = () => [...org.w.document.querySelectorAll('#roster [data-rm]')].find(b => b.getAttribute('aria-label') === 'Remove Mickey "Mouse"');
   bin().click();
   ok(org.w.document.querySelectorAll('#roster [data-rmyes]').length === 1, 'the icon asks for confirmation in that row');
   org.$('#roster [data-rmno]').click(); await sleep(20);
@@ -369,7 +370,8 @@ async function teamGame(n){
   await waitFor(() => dev3.$('#lateTitle').textContent === 'The matches are out', 12000, 'outsider view');
   ok(!dev3.visible('#revealBox') && !dev3.$('#pairs').children.length, 'someone who is not in the game does not see the matches');
   org.poke(); await waitFor(() => org.visible('#revealBox'), 12000, 'organiser reveal');
-  ok(!org.$('#roster .bin'), 'remove icons disappear after the reveal');
+  ok(!org.$('#roster [data-rm]'), 'remove icons disappear after the reveal');
+  ok(!!org.$('#roster [data-nc]'), 'the new-code key stays after the reveal, so a lost code can still open the full list');
   ok(ps.every(p => p.$('#pairs').querySelectorAll('li.me').length === 2), 'each person’s own two pairs are highlighted');
   const text = [...ps[0].$('#pairs').children].map(li => li.textContent);
   ok(names.every((nm, i) => text.some(t => t.startsWith(String(text.findIndex(x => x === t) + 1).padStart(2, '0') + nm) && t.endsWith(kids[i]))), 'revealed pairs match what each person drew');
@@ -420,6 +422,46 @@ await section('End to end: invalid link', async () => {
   ok(!p.visible('#create'), 'a broken link does not show the create form');
   ok(p.$('#nfMsg').textContent.includes('not valid'), 'a broken invite link shows a clear message');
   p.close();
+});
+
+await section('New personal code for someone who lost theirs (after the draw)', async () => {
+  const c = client(), { g, key } = (await c.call('create', { body: { name: 'T', pin: 'secret1' } })).data;
+  const toks = {};
+  for (const n of ['Asha', 'Bala', 'Chitra', 'Devi', 'Esha']) toks[n] = (await c.call('join', { body: { g, name: n } })).data.token;
+  await c.call('admin', { key, body: { g, action: 'draw' } });
+  const before = {}; for (const n in toks) before[n] = (await c.call('state?g=' + g, { token: toks[n] })).data.child.name;
+  const drawBefore = c.store.m.get(`g/${g}/assign`);
+  const devi = (await c.call('state?g=' + g, { token: toks.Devi })).data.me.id;
+  ok((await c.call('admin', { body: { g, action: 'newcode', id: devi } })).status === 403, 'only the organiser can make a new code');
+  ok((await c.call('admin', { key, body: { g, action: 'newcode', id: 'NOSUCHID' } })).status === 404, 'an unknown person is refused');
+  const r = await c.call('admin', { key, body: { g, action: 'newcode', id: devi } });
+  ok(r.status === 200 && /^[A-Z0-9]{12}$/.test(r.data.code) && !('child' in r.data), 'the organiser gets a new code, and nothing about the match');
+  ok((await c.call('state?g=' + g, { token: toks.Devi })).data.me === null, 'her old code no longer works');
+  const now = (await c.call('state?g=' + g, { token: r.data.code })).data;
+  ok(now.me && now.me.name === 'Devi' && now.child.name === before.Devi, 'her new code opens her own card, with the same Chris Child');
+  let same = true; for (const n of ['Asha', 'Bala', 'Chitra', 'Esha']) same = same && (await c.call('state?g=' + g, { token: toks[n] })).data.child.name === before[n];
+  ok(same, "everyone else's code still works and shows the same Chris Child");
+  ok(c.store.m.get(`g/${g}/assign`) === drawBefore, 'the draw itself is untouched');
+  const org = openPage(c.store, { g, pin: 'secret1' });
+  await waitFor(() => org.visible('#org') && org.$(`[data-nc="${devi}"]`), 12000, 'organiser rows');
+  org.$(`[data-nc="${devi}"]`).click();
+  await waitFor(() => org.$(`[data-ncyes="${devi}"]`), 5000, 'confirm');
+  ok(/old code stops working/.test(org.$('#roster').textContent), 'it asks first, in the same row');
+  org.$(`[data-ncyes="${devi}"]`).click();
+  await waitFor(() => org.$('code.nc'), 8000, 'new code shown');
+  const shown = org.$('code.nc').textContent.replace(/-/g, '');
+  org.$(`[data-nccopy="${devi}"]`).click(); await sleep(30);
+  ok(org.w.copied === org.$('code.nc').textContent, 'the new code shows in her row and can be copied');
+  ok(!(await c.call('state?g=' + g, { token: r.data.code })).data.me, 'making another code retires the one before it');
+  const her = openPage(c.store, { g });
+  await waitFor(() => her.visible('#late'), 12000, 'her page');
+  her.$('#rc2').value = shown.toLowerCase(); her.submit('#recover2');
+  await waitFor(() => her.visible('#slipBox'), 12000, 'her card');
+  ok(her.$('#childName').textContent === before.Devi, 'she types the new code on another phone and sees her Chris Child');
+  org.$(`[data-ncdone="${devi}"]`).click(); await sleep(30);
+  ok(!org.$('code.nc'), 'Done hides the code again');
+  ok(!org.errors.length && !her.errors.length, 'no page errors' + (org.errors.length || her.errors.length ? ': ' + org.errors.concat(her.errors) : ''));
+  org.close(); her.close();
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

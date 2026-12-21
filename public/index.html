@@ -249,6 +249,8 @@ aside h3{display:flex;align-items:baseline;justify-content:space-between;gap:12p
 .roster .bin svg{width:20px;height:20px;pointer-events:none}
 .roster .bin:hover,.roster .bin:focus-visible{color:var(--redd);border-color:var(--redd);background:none}
 .rmask{flex:none;display:flex;gap:6px}
+.roster .bin + .bin{margin-left:-8px}
+.roster code.nc{font-family:ui-monospace,Consolas,monospace;font-size:14px;font-weight:700;color:var(--ink);letter-spacing:.04em;white-space:nowrap}
 .coderow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
 .coderow button{padding:10px 16px}
 .picks{display:flex;flex-wrap:wrap;gap:8px;padding:12px 0 4px}
@@ -560,7 +562,7 @@ const LS = { get(k){ try { return localStorage.getItem(k); } catch { return null
 let token = LS.get('cmc:t:' + G) || '', pin = LS.get('cmc:pin:' + G) || '', key = LS.get('cmc:key:' + G) || '';
 // The device keeps a long organiser key instead of the PIN itself.
 const setOrg = k => { key = k || ''; pin = ''; LS.set('cmc:key:' + G, key); LS.set('cmc:pin:' + G, ''); };
-let S = null, editing = false, slipOpen = false, pendingAction = null, lastCount = -1, rosterKey = '', pairsKey = '', revealedShown = -1, prevPhase = null, busy = false, rmId = '', picks = null, pickSure = false, codeShown = false;
+let S = null, editing = false, slipOpen = false, pendingAction = null, lastCount = -1, rosterKey = '', pairsKey = '', revealedShown = -1, prevPhase = null, busy = false, rmId = '', ncId = '', newCode = null, picks = null, pickSure = false, codeShown = false;
 
 async function api(path, body){
   const h = { 'content-type': 'application/json' };
@@ -651,13 +653,17 @@ function render(){
   if (!S.isAdmin || p !== 'joining') picks = null;
   if (picks) picks = new Set(list.map(pl => pl.id).filter(id => picks.has(id)));
   if (!canRemove || !list.some(pl => pl.id === rmId)) rmId = '';
-  const rk = JSON.stringify([list, mine && mine.id, S.isAdmin, p, rmId, !!picks]);
+  if (!S.isAdmin || !list.some(pl => pl.id === ncId)) ncId = '';
+  if (!S.isAdmin || (newCode && !list.some(pl => pl.id === newCode.id))) newCode = null;
+  const rk = JSON.stringify([list, mine && mine.id, S.isAdmin, p, rmId, !!picks, ncId, newCode]);
   if (rk !== rosterKey){
     rosterKey = rk;
-    $('#roster').innerHTML = list.map((pl, i) => `<li style="--i:${i}" class="${mine && pl.id === mine.id ? 'you' : ''}"><span class="av">${initials(pl.name)}</span><span class="who"><b>${esc(pl.name)}</b><small>${pl.id === rmId && p === 'drawn' ? 'Whoever drew them gets a new match' : mine && pl.id === mine.id ? 'You' : 'Registered'}</small></span>${!canRemove ? '' : picks
+    $('#roster').innerHTML = list.map((pl, i) => `<li style="--i:${i}" class="${mine && pl.id === mine.id ? 'you' : ''}"><span class="av">${initials(pl.name)}</span><span class="who"><b>${esc(pl.name)}</b><small>${newCode && newCode.id === pl.id ? `New code: <code class="nc">${esc(fmtCode(newCode.code))}</code> Send it to them privately.` : pl.id === ncId ? 'Give them a new personal code? Their old code stops working. Their match stays the same.' : pl.id === rmId && p === 'drawn' ? 'Whoever drew them gets a new match' : mine && pl.id === mine.id ? 'You' : 'Registered'}</small></span>${!S.isAdmin ? '' : newCode && newCode.id === pl.id
+      ? `<span class="rmask"><button type="button" class="accent" data-nccopy="${esc(pl.id)}">Copy</button><button type="button" class="ghost" data-ncdone="${esc(pl.id)}">Done</button></span>` : pl.id === ncId
+      ? `<span class="rmask"><button type="button" class="accent" data-ncyes="${esc(pl.id)}" aria-label="Yes, give ${esc(pl.name)} a new code">New code</button><button type="button" class="ghost" data-ncno="${esc(pl.id)}">Cancel</button></span>` : picks
       ? `<input type="checkbox" data-pick="${esc(pl.id)}" aria-label="Select ${esc(pl.name)}"${picks.has(pl.id) ? ' checked' : ''}>` : pl.id === rmId
       ? `<span class="rmask"><button type="button" class="accent" data-rmyes="${esc(pl.id)}" aria-label="Yes, remove ${esc(pl.name)}">Remove</button><button type="button" class="ghost" data-rmno="${esc(pl.id)}">Cancel</button></span>`
-      : `<button type="button" class="bin" data-rm="${esc(pl.id)}" title="Remove ${esc(pl.name)}" aria-label="Remove ${esc(pl.name)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`}</li>`).join('');
+      : `<button type="button" class="bin" data-nc="${esc(pl.id)}" title="New personal code for ${esc(pl.name)}" aria-label="New personal code for ${esc(pl.name)}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M11 12l8.5-8.5M16 7l3 3M13.5 9.5l2 2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>${!canRemove ? '' : `<button type="button" class="bin" data-rm="${esc(pl.id)}" title="Remove ${esc(pl.name)}" aria-label="Remove ${esc(pl.name)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`}`}</li>`).join('');
   }
 
   renderPicks();
@@ -816,8 +822,19 @@ const askRemove = id => {
 };
 $('#roster').addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return;
-  const { rm, rmyes, rmno } = b.dataset;
-  if (rm) askRemove(rm);
+  const { rm, rmyes, rmno, nc, ncyes, ncno, nccopy, ncdone } = b.dataset;
+  if (nc || ncno || ncdone){ ncId = nc || ''; rmId = ''; if (ncdone) newCode = null; $('#roster').classList.add('still'); render(); const f = $(nc ? `[data-ncyes="${nc}"]` : `[data-nc="${ncno || ncdone}"]`); if (f) f.focus(); return; }
+  if (nccopy){ copy(fmtCode(newCode.code), 'New code copied'); return; }
+  if (ncyes){
+    b.disabled = true;
+    const d = await admin('newcode', { id: ncyes });
+    if (d && d.code){
+      if (S.me && S.me.id === ncyes){ token = d.code; LS.set('cmc:t:' + G, token); }
+      ncId = ''; newCode = { id: ncyes, code: d.code }; render(); toast('New code ready. Send it privately.');
+    } else { toast($('#orgErr').textContent || 'Could not make a new code. Please try again.'); b.disabled = false; }
+    return;
+  }
+  if (rm){ ncId = ''; newCode = null; askRemove(rm); }
   else if (rmno) askRemove('');
   else if (rmyes){
     const pl = S.players.find(x => x.id === rmyes);

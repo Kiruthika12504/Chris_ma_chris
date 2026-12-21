@@ -160,6 +160,14 @@ export function createHandler(getStore){
           await s.setJSON(K(g).meta, { ...meta, name: clean(body.name, 60) || meta.name });
           return json({ ok: true });
         }
+        if (act === 'newcode'){
+          // A fresh personal code for someone who lost theirs. Only their code changes: names, hints and the draw stay.
+          const pl = players.find(p => p.id === normCode(body.id));
+          if (!pl) return fail('No such player.', 404);
+          const tok = randCode(12);
+          await s.setJSON(K(g).p(pl.id), { ...pl, tokenHash: sha(tok) });
+          return json({ ok: true, code: tok });
+        }
         if (act === 'remove'){
           const ids = [...new Set((Array.isArray(body.ids) ? body.ids : [body.id]).map(normCode))].filter(id => players.some(p => p.id === id));
           if (!ids.length) return fail('No such player.', 404);

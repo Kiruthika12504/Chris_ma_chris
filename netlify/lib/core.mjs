@@ -8,6 +8,16 @@ export const MAX_PLAYERS = 200;
 export const JOIN_LIMIT = 60;
 const JOIN_MS = 10 * 60 * 1000;
 const LOCK_FAILS = 8, LOCK_MS = 10 * 60 * 1000;
+// Surprise boxes follow India time: a new box opens at midnight IST.
+const IST_MS = 330 * 60 * 1000;
+export const dayOf = ms => new Date(ms + IST_MS).toISOString().slice(0, 10);
+// The surprise days run from the first surprise day to the reveal date, at most 7 days.
+export function trackDays(from, to){
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from || '') || !/^\d{4}-\d{2}-\d{2}$/.test(to || '') || from > to) return [];
+  const out = [];
+  for (let t = Date.parse(from + 'T00:00:00Z'); out.length < 8 && t <= Date.parse(to + 'T00:00:00Z'); t += 864e5) out.push(new Date(t).toISOString().slice(0, 10));
+  return out.length > 7 ? [] : out;
+}
 
 const json = (d, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 const fail = (m, s = 400) => json({ error: m }, s);
@@ -27,7 +37,7 @@ export function drawLoop(ids){
   return map;
 }
 
-export function createHandler(getStore){
+export function createHandler(getStore, { now = () => Date.now() } = {}){
   return async function handler(req, context){
     const s = getStore();
     const url = new URL(req.url);
@@ -38,7 +48,7 @@ export function createHandler(getStore){
       if (!body || typeof body !== 'object') return fail('Bad request');
     } else if (req.method !== 'GET') return fail('Method not allowed', 405);
 
-    const K = g => ({ meta: `g/${g}/meta`, assign: `g/${g}/assign`, fails: who => `g/${g}/fails/${who}`, p: id => `g/${g}/p/${id}`, pp: `g/${g}/p/` });
+    const K = g => ({ meta: `g/${g}/meta`, assign: `g/${g}/assign`, fails: who => `g/${g}/fails/${who}`, p: id => `g/${g}/p/${id}`, pp: `g/${g}/p/`, t: id => `g/${g}/t/${id}`, tp: `g/${g}/t/` });
     const loadPlayers = async g => {
       const { blobs } = await s.list({ prefix: K(g).pp });
       const all = await Promise.all(blobs.map(b => s.get(b.key, { type: 'json' })));
@@ -107,7 +117,35 @@ export function createHandler(getStore){
             out.pairs = pairs;
           }
         }
+        // Surprise boxes: each player sees only their own; the organiser sees everyone's.
+        const days = trackDays(meta.trackFrom, meta.revealOn), today = dayOf(now());
+        if (days.length && meta.phase !== 'joining' && me){
+          const t = await s.get(K(g).t(me.id), { type: 'json' });
+          out.track = { days, today, mine: t?.days || [] };
+        }
+        if (admin === true){
+          out.trackFrom = meta.trackFrom || '';
+          if (days.length && meta.phase !== 'joining'){
+            const { blobs } = await s.list({ prefix: K(g).tp });
+            const all = await Promise.all(blobs.map(b => s.get(b.key, { type: 'json' })));
+            const rows = {};
+            blobs.forEach((b, i) => { if (all[i]) rows[b.key.slice(K(g).tp.length)] = all[i].days || []; });
+            out.tracker = { days, today, rows };
+          }
+        }
         return json(out);
+      }
+
+      /* ---- tick today's surprise box ---- */
+      if (route === 'tick' && req.method === 'POST'){
+        if (!me) return fail('Open your card with your personal code first.', 403);
+        if (meta.phase !== 'drawn') return fail(meta.phase === 'joining' ? 'Names are not drawn yet.' : 'The game is over, so the boxes are closed.', 409);
+        const days = trackDays(meta.trackFrom, meta.revealOn), today = dayOf(now());
+        if (!days.includes(today)) return fail("Today isn't one of the surprise days.", 409);
+        const cur = (await s.get(K(g).t(me.id), { type: 'json' }))?.days || [];
+        const next = body.on === false ? cur.filter(d => d !== today) : [...new Set([...cur, today])].sort();
+        if (next.length) await s.setJSON(K(g).t(me.id), { days: next }); else await s.delete(K(g).t(me.id));
+        return json({ ok: true, mine: next, today });
       }
 
       /* ---- join or edit ---- */
@@ -156,6 +194,12 @@ export function createHandler(getStore){
           await s.setJSON(K(g).meta, { ...meta, revealOn: d });
           return json({ ok: true });
         }
+        if (act === 'track'){
+          const d = String(body.from || '');
+          if (d && !/^\d{4}-\d{2}-\d{2}$/.test(d)) return fail('Invalid date.');
+          await s.setJSON(K(g).meta, { ...meta, trackFrom: d });
+          return json({ ok: true });
+        }
         if (act === 'rename'){
           await s.setJSON(K(g).meta, { ...meta, name: clean(body.name, 60) || meta.name });
           return json({ ok: true });
@@ -187,7 +231,7 @@ export function createHandler(getStore){
               await s.setJSON(K(g).assign, as);
             }
           }
-          await Promise.all(ids.map(id => s.delete(K(g).p(id))));
+          await Promise.all(ids.flatMap(id => [s.delete(K(g).p(id)), s.delete(K(g).t(id))]));
           return json({ ok: true, count: ids.length });
         }
         if (act === 'draw'){
@@ -207,6 +251,9 @@ export function createHandler(getStore){
         }
         if (act === 'reset'){
           await s.delete(K(g).assign);
+          // New matches next round, so the old surprise ticks go too.
+          const { blobs } = await s.list({ prefix: K(g).tp });
+          await Promise.all(blobs.map(b => s.delete(b.key)));
           await s.setJSON(K(g).meta, { ...meta, phase: 'joining', closed: false });
           return json({ ok: true });
         }

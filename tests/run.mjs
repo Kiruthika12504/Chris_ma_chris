@@ -26,8 +26,8 @@ function memStore(){
     list: async ({ prefix }) => ({ blobs: [...m.keys()].filter(k => k.startsWith(prefix)).map(key => ({ key })) })
   };
 }
-function client(){
-  const store = memStore(); const h = createHandler(() => store);
+function client(opts){
+  const store = memStore(); const h = createHandler(() => store, opts);
   const call = async (path, { body, token, pin, key, ip = '10.0.0.1' } = {}) => {
     const headers = { 'content-type': 'application/json' };
     if (token) headers['x-token'] = token; if (pin) headers['x-pin'] = pin; if (key) headers['x-key'] = key;
@@ -212,8 +212,8 @@ await section('API: bad requests', async () => {
 });
 
 /* ======================= end-to-end tests ======================= */
-function openPage(store, { g, token, pin } = {}){
-  const handler = createHandler(() => store);
+function openPage(store, { g, token, pin, now } = {}){
+  const handler = createHandler(() => store, now ? { now } : undefined);
   const vc = new VirtualConsole(); const errors = [];
   vc.on('jsdomError', e => { if (!/navigation/i.test(e.message)) errors.push(e.message); });
   const dom = new JSDOM(HTML, {
@@ -462,6 +462,100 @@ await section('New personal code for someone who lost theirs (after the draw)', 
   ok(!org.$('code.nc'), 'Done hides the code again');
   ok(!org.errors.length && !her.errors.length, 'no page errors' + (org.errors.length || her.errors.length ? ': ' + org.errors.concat(her.errors) : ''));
   org.close(); her.close();
+});
+
+await section('Surprise boxes: API, on a game that is already drawn', async () => {
+  let clock = Date.parse('2026-12-21T05:00:00Z');            // Monday 10:30 in India
+  const c = client({ now: () => clock }), { g, key } = (await c.call('create', { body: { name: 'T', pin: 'secret1' } })).data;
+  const tok = {};
+  for (const n of ['Asha', 'Bala', 'Chitra', 'Devi', 'Esha']) tok[n] = (await c.call('join', { body: { g, name: n } })).data.token;
+  await c.call('admin', { key, body: { g, action: 'date', revealOn: '2026-12-23' } });
+  await c.call('admin', { key, body: { g, action: 'track', from: '2026-12-21' } });
+  ok((await c.call('tick', { body: { g }, token: tok.Asha })).status === 409, 'no ticking before the names are drawn');
+  await c.call('admin', { key, body: { g, action: 'draw' } });
+  const st = async n => (await c.call('state?g=' + g, { token: tok[n] })).data;
+  const before = {}; for (const n in tok) before[n] = (await st(n)).child.name;
+  const snap = () => JSON.stringify([...c.store.m].filter(([k]) => !k.includes('/t/')).sort());
+  const s0 = snap();
+  const a = await st('Asha');
+  ok(JSON.stringify(a.track) === JSON.stringify({ days: ['2026-12-21', '2026-12-22', '2026-12-23'], today: '2026-12-21', mine: [] }) && !a.tracker, 'each player gets 3 boxes, Monday to Wednesday, and no tracker');
+  ok((await c.call('tick', { body: { g } })).status === 403, 'nobody can tick without a personal code');
+  ok(JSON.stringify((await c.call('tick', { body: { g, on: true }, token: tok.Asha })).data.mine) === '["2026-12-21"]', "ticking fills today's box");
+  ok((await c.call('tick', { body: { g, on: false }, token: tok.Asha })).data.mine.length === 0, 'a tap by mistake can be undone the same day');
+  await c.call('tick', { body: { g, on: true }, token: tok.Asha });
+  await c.call('tick', { body: { g, on: true }, token: tok.Bala });
+  ok((await st('Chitra')).track.mine.length === 0 && !JSON.stringify(await st('Chitra')).includes('"rows"'), "players don't see anyone else's ticks");
+  clock = Date.parse('2026-12-21T18:29:00Z');
+  ok((await st('Asha')).track.today === '2026-12-21', 'Monday 23:59 in India is still Monday');
+  clock = Date.parse('2026-12-21T18:31:00Z');
+  ok((await st('Asha')).track.today === '2026-12-22', 'a new box opens at midnight India time');
+  await c.call('tick', { body: { g, on: true }, token: tok.Asha });
+  ok(JSON.stringify((await c.call('tick', { body: { g, on: false }, token: tok.Asha })).data.mine) === '["2026-12-21"]', "undoing today never touches yesterday's tick");
+  await c.call('tick', { body: { g, on: true }, token: tok.Asha });
+  ok((await c.call('state?g=' + g)).data.tracker === undefined, 'without the PIN there is no tracker');
+  const o = (await c.call('state?g=' + g, { key })).data.tracker;
+  const ids = Object.fromEntries((await c.call('state?g=' + g, { key })).data.players.map(p => [p.name, p.id]));
+  ok(o && o.today === '2026-12-22' && JSON.stringify(o.rows[ids.Asha]) === '["2026-12-21","2026-12-22"]' && JSON.stringify(o.rows[ids.Bala]) === '["2026-12-21"]' && !o.rows[ids.Chitra], "the organiser sees everyone's boxes");
+  ok(!JSON.stringify(o).match(/child|map|Bala.*Asha/), 'the tracker says nothing about who has whom');
+  clock = Date.parse('2026-12-24T05:00:00Z');
+  ok((await c.call('tick', { body: { g, on: true }, token: tok.Devi })).status === 409, 'no ticking after the last surprise day');
+  ok(snap() === s0, 'names, codes, hints, the draw and the settings are exactly as before');
+  let same = true; for (const n in tok) same = same && (await st(n)).child.name === before[n];
+  ok(same, 'everyone still has the same Chris Child');
+  clock = Date.parse('2026-12-23T05:00:00Z');
+  await c.call('admin', { key, body: { g, action: 'reveal' } });
+  ok((await c.call('tick', { body: { g, on: true }, token: tok.Devi })).status === 409, 'the boxes close once everyone is revealed');
+  ok(!!(await c.call('state?g=' + g, { key })).data.tracker, 'the organiser can still see the tracker after the reveal');
+});
+
+await section('Surprise boxes: settings, removing and resetting', async () => {
+  const c = client({ now: () => Date.parse('2026-12-21T05:00:00Z') }), { g, key } = (await c.call('create', { body: { name: 'T', pin: 'secret1' } })).data;
+  const tok = []; for (const n of ['A1', 'B2', 'C3', 'D4']) tok.push((await c.call('join', { body: { g, name: n } })).data.token);
+  await c.call('admin', { key, body: { g, action: 'draw' } });
+  ok(!(await c.call('state?g=' + g, { token: tok[0] })).data.track, 'no boxes until the organiser sets the days');
+  ok((await c.call('admin', { key, body: { g, action: 'track', from: '21-12-2026' } })).status === 400, 'a badly written date is refused');
+  ok((await c.call('admin', { body: { g, action: 'track', from: '2026-12-21' } })).status === 403, 'only the organiser can set the days');
+  await c.call('admin', { key, body: { g, action: 'track', from: '2026-12-21' } });
+  await c.call('admin', { key, body: { g, action: 'date', revealOn: '2026-12-31' } });
+  ok(!(await c.call('state?g=' + g, { token: tok[0] })).data.track, 'more than 7 days gives no boxes (the organiser is told why)');
+  await c.call('admin', { key, body: { g, action: 'date', revealOn: '2026-12-23' } });
+  for (const t of tok) await c.call('tick', { body: { g, on: true }, token: t });
+  const me0 = (await c.call('state?g=' + g, { token: tok[0] })).data.me.id;
+  await c.call('admin', { key, body: { g, action: 'remove', id: me0 } });
+  ok(![...c.store.m.keys()].includes(`g/${g}/t/${me0}`) && [...c.store.m.keys()].filter(k => k.includes('/t/')).length === 3, "removing someone removes only their ticks");
+  await c.call('admin', { key, body: { g, action: 'reset' } });
+  ok(![...c.store.m.keys()].some(k => k.includes('/t/')), 'resetting the game clears the ticks for the next round');
+});
+
+await section('Surprise boxes: on the page', async () => {
+  const clock = () => Date.parse('2026-12-22T06:00:00Z');   // Tuesday
+  const c = client({ now: clock }), { g, key } = (await c.call('create', { body: { name: 'T', pin: 'secret1' } })).data;
+  const tok = {}; for (const n of ['Asha', 'Bala', 'Chitra']) tok[n] = (await c.call('join', { body: { g, name: n } })).data.token;
+  await c.call('admin', { key, body: { g, action: 'date', revealOn: '2026-12-23' } });
+  await c.call('admin', { key, body: { g, action: 'draw' } });
+  const org = openPage(c.store, { g, pin: 'secret1', now: clock });
+  await waitFor(() => org.visible('#trackNote'), 12000, 'organiser hint');
+  ok(/first surprise day/.test(org.$('#trackNote').textContent) && !org.visible('#tracker'), 'the organiser is told to set the first surprise day');
+  org.$('#trackFrom').value = '2026-12-21'; org.$('#trackFrom').dispatchEvent(new org.w.Event('change'));
+  await waitFor(() => org.visible('#tracker'), 12000, 'tracker');
+  ok(!org.visible('#trackNote') && org.$('#trkSum').children.length === 3, 'once set, the tracker shows the 3 days');
+  const p = openPage(c.store, { g, token: tok.Asha, now: clock });
+  await waitFor(() => p.visible('#track'), 12000, 'boxes');
+  const boxes = [...p.w.document.querySelectorAll('#trackDays .day')];
+  ok(boxes.length === 3 && boxes[0].classList.contains('no') && boxes[1].matches('button.today') && /Big day/.test(boxes[2].textContent), 'the player sees Monday missed, Tuesday to tick and Wednesday as the big day');
+  p.$('#trackDays [data-tick]').click();
+  await waitFor(() => /Yes!/.test(p.$('#trackDays').textContent), 12000, 'ticked');
+  await waitFor(() => [...c.store.m.keys()].some(k => k.includes('/t/')), 12000, 'tick saved');
+  ok(/"2026-12-22"/.test([...c.store.m].find(([k]) => k.includes('/t/'))[1]), "tapping today's box saves it, for Tuesday");
+  org.poke();
+  await waitFor(() => org.$('#trkList .dot.y'), 12000, 'organiser sees tick');
+  ok(org.w.document.querySelectorAll('#trkList .trow').length === 4 && /1\s*of 3 surprised/.test(org.$('#trkSum .now').textContent), "the organiser sees today's count and everyone's row");
+  ok(!org.$('#trkList').textContent.includes(p.$('#childName').textContent + '✓') && !p.visible('#tracker'), 'players never see the tracker');
+  p.$('#trackDays [data-tick]').click();
+  await waitFor(() => /Tap if yes/.test(p.$('#trackDays').textContent), 12000, 'unticked');
+  ok(true, 'tapping again undoes it');
+  ok(!org.errors.length && !p.errors.length, 'no page errors' + (org.errors.length || p.errors.length ? ': ' + org.errors.concat(p.errors) : ''));
+  org.close(); p.close();
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

@@ -250,6 +250,27 @@ aside h3{display:flex;align-items:baseline;justify-content:space-between;gap:12p
 .roster .bin:hover,.roster .bin:focus-visible{color:var(--redd);border-color:var(--redd);background:none}
 .rmask{flex:none;display:flex;gap:6px}
 .roster .bin + .bin{margin-left:-8px}
+.track{margin-top:22px;padding:16px;border:1px solid var(--line);background:var(--bg)}
+.track>b{display:block}.track .mute{font-size:14px}.tsmall{font-size:13px!important;display:block}
+.days{display:grid;grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:8px;margin:12px 0 10px}
+.day{display:block;width:100%;min-height:0;padding:10px 6px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--mute);font-size:13px;font-weight:500;text-align:center;line-height:1.35}
+.day b{display:block;font-size:15px;color:var(--ink)}.day .ic{display:block;font-size:20px;line-height:1.4}
+.day.yes{background:light-dark(#e7f3e9,#12301c);border-color:light-dark(#2e7d43,#4caf6e);color:light-dark(#1d5c2f,#9fdcb0)}
+button.day.today{border:2px dashed var(--red);color:var(--redd);cursor:pointer}
+button.day.today.yes{border-style:solid;border-color:light-dark(#2e7d43,#4caf6e);color:light-dark(#1d5c2f,#9fdcb0)}
+button.day:hover:not(:disabled){background:light-dark(#fbeaec,#2a1418);color:var(--redd);border-color:var(--red)}
+button.day.yes:hover:not(:disabled){background:light-dark(#d9ecdd,#173a23);color:light-dark(#1d5c2f,#9fdcb0);border-color:light-dark(#2e7d43,#4caf6e)}
+#trackNote{margin:8px 0 0}
+.tracker{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.tdays{display:grid;grid-template-columns:repeat(auto-fit,minmax(86px,1fr));gap:8px;margin:10px 0 4px}
+.tdays div{background:var(--bg);border:1px solid var(--line);padding:8px 10px;border-radius:4px}.tdays div.now{border-color:var(--gold)}
+.tdays b{display:block;font-family:"Sofia Sans Condensed",sans-serif;font-size:28px;line-height:1.1}.tdays small{display:block;color:var(--mute);font-size:12px}
+.tlist{margin-top:4px}
+.trow{display:grid;grid-template-columns:minmax(0,1fr) repeat(var(--nd,3),32px) 48px;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}
+.trow.thead{font-size:12px;color:var(--mute);border-bottom-color:var(--ink)}.trow .tn{overflow-wrap:anywhere}.trow .tc{font-size:12px;color:var(--mute);text-align:right}.trow>span:not(.tn):not(.tc){justify-self:center;white-space:nowrap}
+.dot{width:24px;height:24px;border-radius:5px;border:1px solid var(--line);display:grid;place-items:center;font-size:13px;color:var(--mute)}
+.dot.y{background:light-dark(#e7f3e9,#12301c);border-color:light-dark(#2e7d43,#4caf6e);color:light-dark(#1d5c2f,#9fdcb0)}
+.dot.n{background:light-dark(#fbeaec,#2a1418);border-color:light-dark(#e8a0aa,#7a2a35);color:var(--redd)}
 .roster code.nc{font-family:ui-monospace,Consolas,monospace;font-size:14px;font-weight:700;color:var(--ink);letter-spacing:.04em;white-space:nowrap}
 .coderow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
 .coderow button{padding:10px 16px}
@@ -425,6 +446,12 @@ details summary:focus-visible{outline:2px solid var(--red);outline-offset:3px}
         </div>
       </div>
       <div class="row"><button type="button" class="accent" id="toggleSlip">Open card</button></div>
+      <div class="track" id="track" hidden>
+        <b>Did your Chris Ma surprise you?</b>
+        <span class="mute" id="trackHint">Tick today's box if you got a surprise.</span>
+        <div class="days" id="trackDays"></div>
+        <span class="mute tsmall">Only the organiser sees this.</span>
+      </div>
       <div class="countdown" id="countdown" hidden></div>
       <p class="mute" id="revealOn1"></p>
     </div>
@@ -454,6 +481,14 @@ details summary:focus-visible{outline:2px solid var(--red);outline-offset:3px}
       <div class="joinctl" id="joinCtl"><div><b id="joinState"></b><br><span class="mute" id="joinHint"></span></div><button type="button" class="ghost" id="joinToggle"></button></div>
       <div class="daterow"><label for="revealDate">Reveal date</label>
       <input id="revealDate" type="date"></div>
+      <div class="daterow" id="trackRow"><label for="trackFrom">First surprise day</label>
+      <input id="trackFrom" type="date"></div>
+      <p class="mute tsmall" id="trackNote" hidden></p>
+      <div class="tracker" id="tracker" hidden>
+        <b>Surprise tracker</b>
+        <div class="tdays" id="trkSum"></div>
+        <details id="trkMore"><summary>See everyone's boxes</summary><div class="tlist" id="trkList"></div></details>
+      </div>
       <div class="row">
         <button type="button" id="drawBtn">Draw names</button>
         <button type="button" class="accent" id="revealBtn">Reveal all</button>
@@ -562,7 +597,7 @@ const LS = { get(k){ try { return localStorage.getItem(k); } catch { return null
 let token = LS.get('cmc:t:' + G) || '', pin = LS.get('cmc:pin:' + G) || '', key = LS.get('cmc:key:' + G) || '';
 // The device keeps a long organiser key instead of the PIN itself.
 const setOrg = k => { key = k || ''; pin = ''; LS.set('cmc:key:' + G, key); LS.set('cmc:pin:' + G, ''); };
-let S = null, editing = false, slipOpen = false, pendingAction = null, lastCount = -1, rosterKey = '', pairsKey = '', revealedShown = -1, prevPhase = null, busy = false, rmId = '', ncId = '', newCode = null, picks = null, pickSure = false, codeShown = false;
+let S = null, editing = false, slipOpen = false, pendingAction = null, lastCount = -1, rosterKey = '', pairsKey = '', revealedShown = -1, prevPhase = null, busy = false, rmId = '', ncId = '', newCode = null, trackKey = '', trkKey = '', picks = null, pickSure = false, codeShown = false;
 
 async function api(path, body){
   const h = { 'content-type': 'application/json' };
@@ -701,6 +736,7 @@ function render(){
   const rd = S.revealOn ? new Date(S.revealOn + 'T00:00').toLocaleDateString(undefined, {weekday:'long', day:'numeric', month:'long'}) : '';
   $('#revealOn1').textContent = rd ? 'Reveal on ' + rd + '.' : 'Keep it confidential until reveal day.';
   countdown();
+  renderTrack();
 
   if (p === 'revealed'){
     const rs = S.pairs || [];
@@ -727,6 +763,60 @@ function render(){
       : p === 'drawn' ? 'Names are drawn. Use Reveal all on the final day.' : 'Revealed. Reset to run another round.';
   }
 }
+
+/* Surprise boxes: one per day, from the first surprise day to the reveal date. */
+const dayLbl = d => new Date(d + 'T00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric' });
+function renderTrack(){
+  const t = S.phase === 'drawn' && S.child ? S.track : null;
+  show('#track', !!t);
+  if (t){
+    const last = t.days[t.days.length - 1];
+    const html = t.days.map(d => {
+      const yes = t.mine.includes(d);
+      if (d === t.today) return `<button type="button" class="day today${yes ? ' yes' : ''}" data-tick="${yes ? 'off' : 'on'}" aria-pressed="${yes}" aria-label="${yes ? 'Surprised today. Tap to undo' : 'Tap if your Chris Ma surprised you today'}"><b>${dayLbl(d)}</b><span class="ic" aria-hidden="true">${yes ? '🎁' : '☐'}</span>${yes ? 'Yes!' : 'Tap if yes'}</button>`;
+      if (yes) return `<div class="day yes"><b>${dayLbl(d)}</b><span class="ic" aria-hidden="true">🎁</span>Yes</div>`;
+      if (d < t.today) return `<div class="day no"><b>${dayLbl(d)}</b><span class="ic" aria-hidden="true">–</span>No</div>`;
+      return `<div class="day later"><b>${dayLbl(d)}</b><span class="ic" aria-hidden="true">${d === last ? '★' : '·'}</span>${d === last ? 'Big day' : 'Coming'}</div>`;
+    }).join('');
+    if (html !== trackKey){ trackKey = html; $('#trackDays').innerHTML = html; }
+    $('#trackHint').textContent = t.days.includes(t.today) ? "Tick today's box if you got a surprise." : t.today < t.days[0] ? `The boxes open on ${dayLbl(t.days[0])}.` : 'The surprise days are over.';
+  }
+  if (!S.isAdmin){ show('#tracker', false); return; }
+  show('#trackRow', S.phase !== 'revealed');
+  if (document.activeElement !== $('#trackFrom')) $('#trackFrom').value = S.trackFrom || '';
+  const from = S.trackFrom, to = S.revealOn;
+  const note = S.phase === 'revealed' ? '' : !from || !to ? 'Set the first surprise day and the reveal date, and everyone gets a box to tick for each day their Chris Ma surprises them.'
+    : from > to || (Date.parse(to) - Date.parse(from)) / 864e5 > 6 ? 'The first surprise day must be on or before the reveal date, and no more than 7 days before it.'
+    : S.phase === 'joining' ? 'The surprise boxes appear on everyone\'s card once names are drawn.' : '';
+  $('#trackNote').textContent = note; show('#trackNote', !!note);
+  const tr = S.tracker;
+  show('#tracker', !!tr);
+  if (!tr) return;
+  const list = S.players, n = list.length, rows = tr.rows || {};
+  const sum = tr.days.map(d => {
+    const c = list.filter(pl => (rows[pl.id] || []).includes(d)).length;
+    return `<div class="${d === tr.today ? 'now' : ''}"><small>${dayLbl(d)}${d === tr.today ? ' · today' : ''}</small><b>${d > tr.today ? '–' : c}</b><small>${d > tr.today ? 'not started' : `of ${n} surprised`}</small></div>`;
+  }).join('');
+  const gone = tr.days.filter(d => d <= tr.today).length;
+  const lst = `<div class="trow thead"><span>Name</span>${tr.days.map(d => `<span>${dayLbl(d).split(' ')[0]}</span>`).join('')}<span>Days</span></div>` + list.map(pl => {
+    const mine = rows[pl.id] || [];
+    const cells = tr.days.map(d => mine.includes(d) ? '<span class="dot y" title="Surprised">✓</span>' : d < tr.today ? '<span class="dot n" title="No tick">✗</span>' : d === tr.today ? '<span class="dot" title="Not ticked yet today">·</span>' : '<span class="dot f" title="Not started">–</span>').join('');
+    return `<div class="trow"><span class="tn">${esc(pl.name)}</span>${cells}<span class="tc">${mine.filter(d => tr.days.includes(d)).length} of ${gone}</span></div>`;
+  }).join('');
+  const key = sum + lst;
+  if (key !== trkKey){ trkKey = key; $('#trkSum').innerHTML = sum; $('#trkList').innerHTML = lst; $('#trkList').style.setProperty('--nd', tr.days.length); }
+}
+$('#trackDays').addEventListener('click', async e => {
+  const b = e.target.closest('[data-tick]'); if (!b || !S || !S.track) return;
+  const on = b.dataset.tick === 'on', t = S.track;
+  t.mine = on ? [...new Set([...t.mine, t.today])] : t.mine.filter(d => d !== t.today);
+  renderTrack();
+  try { const d = await api('tick', { on }); t.mine = d.mine; toast(on ? 'Lovely! Ticked for today' : 'Tick removed'); }
+  catch (err){ toast(err.message); }
+  await refresh();
+  const f = $('#trackDays [data-tick]'); if (f) f.focus();
+});
+$('#trackFrom').addEventListener('change', async e => { const d = await admin('track', { from: e.target.value }); if (d) toast('First surprise day saved'); });
 
 /* Organiser: tick several names and remove them together. */
 function renderPicks(){

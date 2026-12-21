@@ -296,7 +296,8 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && !s
 function countdown(){
   const box = $('#countdown');
   if (!S || !S.revealOn || S.phase !== 'drawn'){ box.hidden = true; return; }
-  const t = new Date(S.revealOn + 'T00:00').getTime() - Date.now();
+  // The reveal happens at 6 PM India time on the reveal date.
+  const t = Date.parse(S.revealOn + 'T18:00:00+05:30') - Date.now();
   if (t <= 0){ box.hidden = true; return; }
   const d = Math.floor(t / 864e5), h = Math.floor(t / 36e5) % 24, m = Math.floor(t / 6e4) % 60;
   box.innerHTML = [[d,'Days'],[h,'Hours'],[m,'Minutes']].map(([v,l]) => `<div><b>${v}</b><small>${l}</small></div>`).join('');
@@ -368,7 +369,7 @@ function render(){
   $('#toggleSlip').textContent = slipOpen ? 'Close card' : 'Open card';
   $('#toggleSlip').disabled = !child;
   const rd = S.revealOn ? new Date(S.revealOn + 'T00:00').toLocaleDateString(undefined, {weekday:'long', day:'numeric', month:'long'}) : '';
-  $('#revealOn1').textContent = rd ? 'Reveal on ' + rd + '.' : 'Keep it confidential until reveal day.';
+  $('#revealOn1').textContent = rd ? 'Reveal on ' + rd + ' at 6 PM.' : 'Keep it confidential until reveal day.';
   countdown();
   renderTrack();
 

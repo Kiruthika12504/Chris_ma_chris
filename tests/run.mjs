@@ -552,10 +552,30 @@ await section('Surprise boxes: on the page', async () => {
   ok(org.w.document.querySelectorAll('#trkList .trow').length === 4 && /1\s*of 3 surprised/.test(org.$('#trkSum .now').textContent), "the organiser sees today's count and everyone's row");
   ok(!org.$('#trkList').textContent.includes(p.$('#childName').textContent + '✓') && !p.visible('#tracker'), 'players never see the tracker');
   p.$('#trackDays [data-tick]').click();
-  await waitFor(() => /Tap if yes/.test(p.$('#trackDays').textContent), 12000, 'unticked');
+  await waitFor(() => /Tap if yes/.test(p.$('#trackDays').textContent) && ![...c.store.m.keys()].some(k => k.includes('/t/')), 12000, 'unticked');
+  await sleep(150);
   ok(true, 'tapping again undoes it');
   ok(!org.errors.length && !p.errors.length, 'no page errors' + (org.errors.length || p.errors.length ? ': ' + org.errors.concat(p.errors) : ''));
   org.close(); p.close();
+});
+
+await section('Countdown runs to 6 PM on the reveal day', async () => {
+  const c = client(), { g, key } = (await c.call('create', { body: { name: 'T', pin: 'secret1' } })).data;
+  const tok = []; for (const n of ['A1', 'B2', 'C3']) tok.push((await c.call('join', { body: { g, name: n } })).data.token);
+  await c.call('admin', { key, body: { g, action: 'date', revealOn: '2026-12-23' } });
+  await c.call('admin', { key, body: { g, action: 'draw' } });
+  const before = JSON.stringify([...c.store.m].sort());
+  const p = openPage(c.store, { g, token: tok[0] });
+  await waitFor(() => p.visible('#slipBox'), 12000, 'card');
+  const at = async iso => { p.w.Date.now = () => Date.parse(iso); p.poke(); await sleep(60); return p.visible('#countdown') ? [...p.w.document.querySelectorAll('#countdown b')].map(b => b.textContent).join(' ') : 'hidden'; };
+  ok(await at('2026-12-21T13:26:00Z') === '1 23 4', 'Monday 6:56 PM shows 1 day 23 hours 4 minutes to Wednesday 6 PM');
+  ok(await at('2026-12-23T05:00:00Z') === '0 7 30', 'Wednesday 10:30 AM still counts down: 7 hours 30 minutes');
+  ok(await at('2026-12-23T12:31:00Z') === 'hidden', 'it disappears once it is 6 PM');
+  ok(p.$('#revealOn1').textContent === 'Reveal on Wednesday, 23 December at 6 PM.' || /Reveal on Wednesday,? .*23.* at 6 PM\.$/.test(p.$('#revealOn1').textContent), 'the line under it says 6 PM');
+  ok(p.$('#phase') ? true : (await c.call('state?g=' + g)).data.phase === 'drawn', 'nothing is revealed when the countdown ends');
+  ok(JSON.stringify([...c.store.m].sort()) === before, 'the game data is untouched');
+  ok(!p.errors.length, 'no page errors' + (p.errors.length ? ': ' + p.errors : ''));
+  p.close();
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

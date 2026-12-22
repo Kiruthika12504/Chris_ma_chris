@@ -90,12 +90,29 @@
       <p class="mute" id="revealOn1"></p>
     </div>
 
+    <div class="grbox" id="grGot" hidden>
+      <h3>Greetings for you</h3>
+      <div id="grList"></div>
+      <button type="button" class="ghost" id="grJump">Write yours</button>
+    </div>
+
     <div id="revealBox" class="view" hidden>
       <div class="eyebrow">Step 3 · Reveal</div>
       <h2>Who had whom</h2>
       <ol class="pairs" id="pairs"></ol>
       <p class="mute pending" id="pending"></p>
     </div>
+
+    <form class="grbox" id="grForm" hidden>
+      <h3>Write your greetings</h3>
+      <p class="mute" id="grHint"></p>
+      <label for="grChild" id="grChildL">To my Chris Child</label>
+      <textarea id="grChild" maxlength="500" placeholder="Hope you liked your surprises…"></textarea>
+      <label for="grMa" id="grMaL">To my Chris Ma</label>
+      <textarea id="grMa" maxlength="500" placeholder="Thank you for making my week…"></textarea>
+      <div class="row"><button type="submit" class="accent" id="grSave">Save greetings</button><span class="mute" id="grState" role="status"></span></div>
+      <p class="err" id="grErr"></p>
+    </form>
 
     <div class="codebox" id="codeBox" hidden>
       <div><b>Your personal code</b><br><span class="mute">It opens your card on another phone or laptop. Keep it private.</span></div>
@@ -160,6 +177,10 @@
 </main>
 
 <div id="shuffle" aria-hidden="true"><div><div class="deck"><div class="env" style="--i:0;--d:0.5"></div><div class="env" style="--i:1;--d:-1"></div><div class="env" style="--i:2;--d:1.5"></div><div class="env" style="--i:3;--d:-0.5"></div><div class="env" style="--i:4;--d:1"></div></div><h2 id="shufT">Shuffling the names</h2><p id="shufS">Drawing a Chris Child for everyone</p></div></div>
+<div class="pop" id="pop" hidden><div class="popcard" role="dialog" aria-modal="true" aria-labelledby="popT">
+  <div class="pophead"><div><h3 id="popT"></h3><p class="mute" id="popS"></p></div><button type="button" class="ghost" id="popX" aria-label="Close">✕</button></div>
+  <div id="popB"></div>
+</div></div>
 <div id="toast" role="status" aria-live="polite"></div>
 
 <script>
@@ -231,7 +252,7 @@ const LS = { get(k){ try { return localStorage.getItem(k); } catch { return null
 let token = LS.get('cmc:t:' + G) || '', pin = LS.get('cmc:pin:' + G) || '', key = LS.get('cmc:key:' + G) || '';
 // The device keeps a long organiser key instead of the PIN itself.
 const setOrg = k => { key = k || ''; pin = ''; LS.set('cmc:key:' + G, key); LS.set('cmc:pin:' + G, ''); };
-let S = null, editing = false, slipOpen = false, pendingAction = null, lastCount = -1, rosterKey = '', pairsKey = '', revealedShown = -1, prevPhase = null, busy = false, rmId = '', ncId = '', newCode = null, trackKey = '', trkKey = '', picks = null, pickSure = false, codeShown = false;
+let S = null, editing = false, slipOpen = false, pendingAction = null, lastCount = -1, rosterKey = '', pairsKey = '', revealedShown = -1, prevPhase = null, busy = false, rmId = '', ncId = '', newCode = null, trackKey = '', trkKey = '', popDay = '', popKey = '', grKey = '', grSrv = { child: '', ma: '' }, picks = null, pickSure = false, codeShown = false;
 
 async function api(path, body){
   const h = { 'content-type': 'application/json' };
@@ -371,7 +392,7 @@ function render(){
   const rd = S.revealOn ? new Date(S.revealOn + 'T00:00').toLocaleDateString(undefined, {weekday:'long', day:'numeric', month:'long'}) : '';
   $('#revealOn1').textContent = rd ? 'Reveal on ' + rd + ' at 6 PM.' : 'Keep it confidential until reveal day.';
   countdown();
-  renderTrack();
+  renderTrack(); renderPop(); renderNotes();
 
   if (p === 'revealed'){
     const rs = S.pairs || [];
@@ -430,7 +451,7 @@ function renderTrack(){
   const list = S.players, n = list.length, rows = tr.rows || {};
   const sum = tr.days.map(d => {
     const c = list.filter(pl => (rows[pl.id] || []).includes(d)).length;
-    return `<div class="${d === tr.today ? 'now' : ''}"><small>${dayLbl(d)}${d === tr.today ? ' · today' : ''}</small><b>${d > tr.today ? '–' : c}</b><small>${d > tr.today ? 'not started' : `of ${n} surprised`}</small></div>`;
+    return `<div class="${d === tr.today ? 'now' : ''}"${d > tr.today ? '' : ` role="button" tabindex="0" data-day="${d}" title="See the names"`}><small>${dayLbl(d)}${d === tr.today ? ' · today' : ''}</small><b>${d > tr.today ? '–' : c}</b><small>${d > tr.today ? 'not started' : `of ${n} surprised`}</small></div>`;
   }).join('');
   const gone = tr.days.filter(d => d <= tr.today).length;
   const lst = `<div class="trow thead"><span>Name</span>${tr.days.map(d => `<span>${dayLbl(d).split(' ')[0]}</span>`).join('')}<span>Days</span></div>` + list.map(pl => {
@@ -450,6 +471,67 @@ $('#trackDays').addEventListener('click', async e => {
   catch (err){ toast(err.message); }
   await refresh();
   const f = $('#trackDays [data-tick]'); if (f) f.focus();
+});
+/* Organiser: click a day's number to see the names behind it. */
+function renderPop(){
+  const tr = S && S.isAdmin ? S.tracker : null;
+  if (popDay && (!tr || !tr.days.includes(popDay))) popDay = '';
+  show('#pop', !!popDay);
+  if (!popDay){ popKey = ''; return; }
+  const got = [], not = [];
+  S.players.forEach(pl => ((tr.rows[pl.id] || []).includes(popDay) ? got : not).push(pl.name));
+  const names = a => `<ul class="poplist">${a.map(n => `<li>${esc(n)}</li>`).join('')}</ul>`;
+  const html = `<h4>Got a surprise (${got.length})</h4>${got.length ? names(got) : '<p class="mute">No one has ticked this day.</p>'}` + (not.length ? `<h4>${popDay === tr.today ? 'Not ticked yet' : 'Not ticked'} (${not.length})</h4>${names(not)}` : '');
+  if (popDay + html === popKey) return;
+  popKey = popDay + html;
+  $('#popT').textContent = new Date(popDay + 'T00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+  $('#popS').textContent = `${got.length} of ${S.players.length} surprised`;
+  $('#popB').innerHTML = html;
+}
+const openPop = e => { const b = e.target.closest('[data-day]'); if (!b) return; popDay = b.dataset.day; renderPop(); $('#popX').focus(); };
+const closePop = () => { const d = popDay; popDay = ''; renderPop(); const f = $(`#trkSum [data-day="${d}"]`); if (f) f.focus(); };
+$('#trkSum').addEventListener('click', openPop);
+$('#trkSum').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); openPop(e); } });
+$('#popX').addEventListener('click', closePop);
+$('#pop').addEventListener('click', e => { if (e.target === $('#pop')) closePop(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && popDay) closePop(); });
+
+/* Greetings: written on the reveal day, delivered at the reveal. */
+const grFields = { child: '#grChild', ma: '#grMa' };
+const grDirty = () => Object.keys(grFields).some(k => $(grFields[k]).value !== grSrv[k]);
+function grStatus(){ $('#grState').textContent = grDirty() ? 'Not saved yet' : grSrv.child || grSrv.ma ? 'Saved' : ''; }
+function renderNotes(){
+  const n = S.me ? S.notes : null, out = S.phase === 'revealed';
+  show('#grForm', !!n); show('#grGot', !!n && out);
+  const srv = n ? n.mine : { child: '', ma: '' };
+  // Never overwrite something still being typed.
+  for (const k in grFields){ const f = $(grFields[k]); if (!n || f.value === grSrv[k]){ if (f.value !== srv[k]) f.value = srv[k]; } }
+  grSrv = { ...srv };
+  if (!n) return;
+  $('#grChildL').textContent = out ? `To ${n.names.child}, my Chris Child` : 'To my Chris Child';
+  $('#grMaL').textContent = out ? `To ${n.names.ma}, my Chris Ma` : 'To my Chris Ma';
+  $('#grHint').textContent = out ? 'You can still write or change these. Only the person you write to can read them here.' : 'Kept sealed until the reveal. Then only the person you write to can read it here, and they will see it is from you.';
+  grStatus();
+  if (!out) return;
+  const card = (who, text, none) => `<div class="grcard"><b>${esc(who)}</b><p class="${text ? '' : 'mute'}">${esc(text || none)}</p></div>`;
+  const html = card(`From ${n.names.ma}, your Chris Ma`, n.got.ma, 'No greeting yet.') + card(`From ${n.names.child}, your Chris Child`, n.got.child, 'No greeting yet.');
+  if (html !== grKey){ grKey = html; $('#grList').innerHTML = html; }
+  $('#grJump').textContent = grSrv.child || grSrv.ma ? 'Change yours' : 'Write yours';
+}
+Object.values(grFields).forEach(q => $(q).addEventListener('input', grStatus));
+$('#grJump').addEventListener('click', () => { $('#grForm').scrollIntoView({ behavior: calm ? 'auto' : 'smooth' }); $('#grChild').focus({ preventScroll: true }); });
+$('#grForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const sent = { child: $('#grChild').value, ma: $('#grMa').value };
+  $('#grErr').textContent = ''; $('#grSave').disabled = true;
+  try {
+    const d = await api('note', sent);
+    for (const k in grFields){ const f = $(grFields[k]); if (f.value === sent[k]) f.value = d.mine[k]; }
+    grSrv = { ...d.mine }; if (S && S.notes) S.notes.mine = { ...d.mine };
+    grStatus(); toast(d.mine.child || d.mine.ma ? 'Greetings saved' : 'Greetings cleared');
+    await refresh();
+  } catch (err){ $('#grErr').textContent = err.message; }
+  $('#grSave').disabled = false;
 });
 $('#trackFrom').addEventListener('change', async e => { const d = await admin('track', { from: e.target.value }); if (d) toast('First surprise day saved'); });
 

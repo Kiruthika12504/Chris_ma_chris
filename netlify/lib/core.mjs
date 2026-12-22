@@ -24,6 +24,9 @@ const fail = (m, s = 400) => json({ error: m }, s);
 const sha = s => createHash('sha256').update(String(s)).digest('hex');
 export const randCode = n => Array.from({ length: n }, () => ALPH[randomInt(ALPH.length)]).join('');
 const clean = (s, max) => String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+// Greetings keep their line breaks.
+const NOTE_MAX = 500;
+const cleanNote = s => String(s ?? '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, NOTE_MAX);
 // Two names count as the same if only capitals, spaces or punctuation differ.
 const nameKey = s => { const t = String(s ?? '').normalize('NFKC').toLowerCase(); return t.replace(/[^\p{L}\p{M}\p{N}]/gu, '') || t; };
 const normCode = s => String(s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -48,7 +51,7 @@ export function createHandler(getStore, { now = () => Date.now() } = {}){
       if (!body || typeof body !== 'object') return fail('Bad request');
     } else if (req.method !== 'GET') return fail('Method not allowed', 405);
 
-    const K = g => ({ meta: `g/${g}/meta`, assign: `g/${g}/assign`, fails: who => `g/${g}/fails/${who}`, p: id => `g/${g}/p/${id}`, pp: `g/${g}/p/`, t: id => `g/${g}/t/${id}`, tp: `g/${g}/t/` });
+    const K = g => ({ meta: `g/${g}/meta`, assign: `g/${g}/assign`, fails: who => `g/${g}/fails/${who}`, p: id => `g/${g}/p/${id}`, pp: `g/${g}/p/`, t: id => `g/${g}/t/${id}`, tp: `g/${g}/t/`, n: id => `g/${g}/n/${id}`, np: `g/${g}/n/` });
     const loadPlayers = async g => {
       const { blobs } = await s.list({ prefix: K(g).pp });
       const all = await Promise.all(blobs.map(b => s.get(b.key, { type: 'json' })));
@@ -96,6 +99,12 @@ export function createHandler(getStore, { now = () => Date.now() } = {}){
         return false;
       };
 
+      // Greetings can be written from the reveal date on (India time), and after the reveal.
+      const notesOpen = meta.phase === 'revealed' || (meta.phase === 'drawn' && !!meta.revealOn && dayOf(now()) >= meta.revealOn);
+      const giverOf = (as, id) => Object.keys(as.map).find(k => as.map[k] === id) || '';
+      // Each greeting remembers who it was written to, so a changed match never delivers it to someone else.
+      const noteFor = (n, side, id) => n?.[side]?.to === id ? n[side].text : '';
+
       /* ---- read the game ---- */
       if (route === 'state' && req.method === 'GET'){
         const admin = await checkPin();
@@ -108,6 +117,17 @@ export function createHandler(getStore, { now = () => Date.now() } = {}){
             const c = players.find(p => p.id === as.map[me.id]);
             out.childNew = as.changed?.[me.id] || 0;
             out.child = c ? { name: c.name, likes: c.likes } : { name: 'A former participant', likes: '' };
+          }
+          if (as && me && as.map[me.id] && notesOpen){
+            const childId = as.map[me.id], maId = giverOf(as, me.id), read = id => s.get(K(g).n(id), { type: 'json' });
+            const own = await read(me.id);
+            out.notes = { mine: { child: noteFor(own, 'child', childId), ma: noteFor(own, 'ma', maId) } };
+            // Nothing about who wrote, or whether anyone wrote, leaves the server before the reveal.
+            if (meta.phase === 'revealed'){
+              const [fromMa, fromChild] = await Promise.all([read(maId), read(childId)]), nm = id => players.find(p => p.id === id)?.name || 'Someone';
+              out.notes.got = { ma: noteFor(fromMa, 'child', me.id), child: noteFor(fromChild, 'ma', me.id) };
+              out.notes.names = { ma: nm(maId), child: nm(childId) };
+            }
           }
           // Only people in the game, and the organiser, see the full list.
           if (meta.phase === 'revealed' && as && (me || admin === true)){
@@ -134,6 +154,17 @@ export function createHandler(getStore, { now = () => Date.now() } = {}){
           }
         }
         return json(out);
+      }
+
+      /* ---- greetings to my Chris Child and my Chris Ma ---- */
+      if (route === 'note' && req.method === 'POST'){
+        if (!me) return fail('Open your card with your personal code first.', 403);
+        if (!notesOpen) return fail('Greetings open on the reveal day.', 409);
+        const as = await s.get(K(g).assign, { type: 'json' });
+        if (!as || !as.map[me.id]) return fail("You're not part of this draw.", 409);
+        const child = { to: as.map[me.id], text: cleanNote(body.child) }, ma = { to: giverOf(as, me.id), text: cleanNote(body.ma) };
+        if (child.text || ma.text) await s.setJSON(K(g).n(me.id), { child, ma, at: now() }); else await s.delete(K(g).n(me.id));
+        return json({ ok: true, mine: { child: child.text, ma: ma.text } });
       }
 
       /* ---- tick today's surprise box ---- */
@@ -231,7 +262,7 @@ export function createHandler(getStore, { now = () => Date.now() } = {}){
               await s.setJSON(K(g).assign, as);
             }
           }
-          await Promise.all(ids.flatMap(id => [s.delete(K(g).p(id)), s.delete(K(g).t(id))]));
+          await Promise.all(ids.flatMap(id => [s.delete(K(g).p(id)), s.delete(K(g).t(id)), s.delete(K(g).n(id))]));
           return json({ ok: true, count: ids.length });
         }
         if (act === 'draw'){
@@ -251,9 +282,9 @@ export function createHandler(getStore, { now = () => Date.now() } = {}){
         }
         if (act === 'reset'){
           await s.delete(K(g).assign);
-          // New matches next round, so the old surprise ticks go too.
-          const { blobs } = await s.list({ prefix: K(g).tp });
-          await Promise.all(blobs.map(b => s.delete(b.key)));
+          // New matches next round, so the old surprise ticks and greetings go too.
+          const old = (await Promise.all([K(g).tp, K(g).np].map(prefix => s.list({ prefix })))).flatMap(r => r.blobs);
+          await Promise.all(old.map(b => s.delete(b.key)));
           await s.setJSON(K(g).meta, { ...meta, phase: 'joining', closed: false });
           return json({ ok: true });
         }

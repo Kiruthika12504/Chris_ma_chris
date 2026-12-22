@@ -15,7 +15,9 @@ async function waitFor(fn, ms = 15000, what = 'condition'){
 }
 let pass = 0, fail = 0; const failures = [];
 function ok(cond, name){ if (cond){ pass++; console.log('  ✓ ' + name); } else { fail++; failures.push(name); console.log('  ✗ ' + name); } }
-async function section(name, fn){ console.log('\n' + name); try { await fn(); } catch (e){ fail++; failures.push(name + ': ' + e.message); console.log('  ✗ ' + name + ' crashed: ' + e.message); } }
+// ONLY / SKIP (regular expressions) run part of the suite; with neither, everything runs.
+const ONLY = process.env.ONLY && new RegExp(process.env.ONLY), SKIP = process.env.SKIP && new RegExp(process.env.SKIP);
+async function section(name, fn){ if ((ONLY && !ONLY.test(name)) || (SKIP && SKIP.test(name))) return; console.log('\n' + name); try { await fn(); } catch (e){ fail++; failures.push(name + ': ' + e.message); console.log('  ✗ ' + name + ' crashed: ' + e.message); } }
 
 function memStore(){
   const m = new Map();
@@ -576,6 +578,111 @@ await section('Countdown runs to 6 PM on the reveal day', async () => {
   ok(JSON.stringify([...c.store.m].sort()) === before, 'the game data is untouched');
   ok(!p.errors.length, 'no page errors' + (p.errors.length ? ': ' + p.errors : ''));
   p.close();
+});
+
+await section('Greetings: API, 37 people on a drawn game', async () => {
+  let clock = Date.parse('2026-12-22T18:29:00Z');            // Tuesday 23:59 in India
+  const c = client({ now: () => clock }), { g, key } = (await c.call('create', { body: { name: 'T', pin: 'secret1' } })).data;
+  const tok = {}, id = {}; let ip = 0;
+  for (let i = 1; i <= 37; i++){ const r = (await c.call('join', { body: { g, name: 'P' + i }, ip: '10.0.1.' + (ip++) })).data; tok['P' + i] = r.token; id['P' + i] = r.me.id; }
+  await c.call('admin', { key, body: { g, action: 'date', revealOn: '2026-12-23' } });
+  await c.call('admin', { key, body: { g, action: 'draw' } });
+  const st = async n => (await c.call('state?g=' + g, { token: tok[n] })).data;
+  const note = (n, child, ma) => c.call('note', { token: tok[n], body: { g, child, ma } });
+  const snap = () => JSON.stringify([...c.store.m].filter(([k]) => !k.includes('/n/')).sort()), s0 = snap();
+  ok(!(await st('P1')).notes && (await note('P1', 'x', 'y')).status === 409, 'no greetings before the reveal day');
+  clock = Date.parse('2026-12-22T18:31:00Z');
+  ok(JSON.stringify((await st('P1')).notes) === '{"mine":{"child":"","ma":""}}', 'the two boxes open at midnight on the reveal day, with no names given away');
+  ok((await c.call('note', { body: { g, child: 'x' } })).status === 403, 'nobody can write without a personal code');
+  const saved = await Promise.all(Object.keys(tok).map(n => note(n, `KID from ${n}!`, `MA from ${n}!`)));
+  ok(saved.every(r => r.status === 200), 'all 37 can save at the same moment');
+  const pre = await Promise.all(Object.keys(tok).map(async n => { const t = JSON.stringify(await st(n)); return t.includes(`KID from ${n}!`) && t.match(/(KID|MA) from/g).length === 2 && !t.includes('"got"'); }));
+  ok(pre.every(Boolean), 'before the reveal, each person sees only what they wrote themselves');
+  ok(!/(KID|MA) from/.test(JSON.stringify((await c.call('state?g=' + g, { key })).data)), 'the organiser sees no greetings');
+  ok(snap() === s0, 'names, codes, hints, the draw and the settings are exactly as before');
+  await c.call('admin', { key, body: { g, action: 'reveal' } });
+  const map = JSON.parse(c.store.m.get(`g/${g}/assign`)).map, nameOf = Object.fromEntries(Object.entries(id).map(([n, i]) => [i, n]));
+  let right = 0;
+  for (const n in tok){
+    const maN = nameOf[Object.keys(map).find(k => map[k] === id[n])], kidN = nameOf[map[id[n]]], d = await st(n), t = JSON.stringify(d.notes);
+    if (d.notes.got.ma === `KID from ${maN}!` && d.notes.got.child === `MA from ${kidN}!` && d.notes.names.ma === maN && d.notes.names.child === kidN && t.match(/(KID|MA) from/g).length === 4) right++;
+  }
+  ok(right === 37, 'after the reveal all 37 get exactly the two greetings meant for them (' + right + ' of 37)');
+  const pub = JSON.stringify((await c.call('state?g=' + g)).data) + JSON.stringify((await c.call('state?g=' + g, { key })).data);
+  ok(!/(KID|MA) from/.test(pub), 'after the reveal, visitors and the organiser still see no greetings');
+  const kid = nameOf[map[id.P1]];
+  await note('P1', '  Line one\r\n\r\n\r\n\r\nLine two \u0007 ', '');
+  ok((await st(kid)).notes.got.ma === 'Line one\n\nLine two', 'greetings can be changed after the reveal, and keep their line breaks');
+  ok((await note('P1', 'z'.repeat(900), '')).data.mine.child.length === 500, 'over-long greetings are trimmed to 500');
+  await note('P1', '', '');
+  ok(!c.store.m.has(`g/${g}/n/${id.P1}`), 'clearing both boxes removes the greeting');
+  await c.call('admin', { key, body: { g, action: 'reset' } });
+  ok(![...c.store.m.keys()].some(k => k.includes('/n/')), 'only resetting the game clears the greetings');
+});
+
+await section('Greetings: a changed match never delivers to the wrong person', async () => {
+  const c = client({ now: () => Date.parse('2026-12-23T05:00:00Z') }), { g, key } = (await c.call('create', { body: { name: 'T', pin: 'secret1' } })).data;
+  const tok = {}; for (const n of ['A1', 'B2', 'C3', 'D4', 'E5']){ const r = (await c.call('join', { body: { g, name: n } })).data; tok[r.me.id] = r.token; }
+  await c.call('admin', { key, body: { g, action: 'date', revealOn: '2026-12-23' } });
+  await c.call('admin', { key, body: { g, action: 'draw' } });
+  const map = JSON.parse(c.store.m.get(`g/${g}/assign`)).map, giver = Object.keys(map)[0], gone = map[giver], next = map[gone];
+  for (const i in tok) await c.call('note', { token: tok[i], body: { g, child: 'for my child', ma: 'for my ma' } });
+  await c.call('admin', { key, body: { g, action: 'remove', id: gone } });
+  ok(!c.store.m.has(`g/${g}/n/${gone}`), "removing someone removes only their own greetings");
+  ok((await c.call('state?g=' + g, { token: tok[giver] })).data.notes.mine.child === '', 'their Chris Ma gets an empty box for the new match');
+  await c.call('admin', { key, body: { g, action: 'reveal' } });
+  ok((await c.call('state?g=' + g, { token: tok[next] })).data.notes.got.ma === '', "a greeting written to someone else is not passed on");
+});
+
+await section('Greetings and names popup: on the page', async () => {
+  const clock = () => Date.parse('2026-12-23T06:00:00Z');
+  const c = client({ now: clock }), { g, key } = (await c.call('create', { body: { name: 'T', pin: 'secret1' } })).data;
+  const tok = {}; for (const n of ['Asha', 'Bala', '<img src=x onerror=alert(1)>']) tok[n] = (await c.call('join', { body: { g, name: n } })).data.token;
+  await c.call('admin', { key, body: { g, action: 'date', revealOn: '2026-12-24' } });
+  await c.call('admin', { key, body: { g, action: 'track', from: '2026-12-22' } });
+  await c.call('admin', { key, body: { g, action: 'draw' } });
+  await c.call('tick', { token: tok.Asha, body: { g, on: true } });
+  const org = openPage(c.store, { g, pin: 'secret1', now: clock });
+  await waitFor(() => org.visible('#tracker'), 12000, 'tracker');
+  const tiles = () => [...org.$('#trkSum').children];
+  ok(!org.visible('#pop') && tiles()[1].matches('[data-day="2026-12-23"]') && !tiles()[2].hasAttribute('data-day'), 'days that have started can be clicked, later ones cannot');
+  tiles()[1].click();
+  const lists = () => [...org.w.document.querySelectorAll('#popB .poplist')].map(u => [...u.children].map(l => l.textContent));
+  ok(org.visible('#pop') && lists()[0].join() === 'Asha' && lists()[1].length === 2 && /1 of 3 surprised/.test(org.$('#popS').textContent), 'clicking the number lists who got a surprise, and who has not ticked');
+  ok(!org.$('#popB img'), 'names are shown as plain text');
+  await c.call('tick', { token: tok.Bala, body: { g, on: true } }); org.poke();
+  await waitFor(() => lists()[0].length === 2, 12000, 'live popup');
+  ok(true, 'the open popup updates when someone ticks');
+  org.w.document.dispatchEvent(new org.w.KeyboardEvent('keydown', { key: 'Escape' }));
+  ok(!org.visible('#pop'), 'Escape closes it');
+  tiles()[0].click(); ok(/No one has ticked/.test(org.$('#popB').textContent), 'a day with no ticks says so');
+  org.$('#popX').click(); ok(!org.visible('#pop'), 'the close button closes it');
+  const p = openPage(c.store, { g, token: tok.Asha, now: clock });
+  await waitFor(() => p.visible('#slipBox'), 12000, 'card');
+  ok(!p.visible('#grForm') && !p.visible('#grGot') && !p.visible('#pop'), 'before the reveal day players see no greeting boxes');
+  await c.call('admin', { key, body: { g, action: 'date', revealOn: '2026-12-23' } }); p.poke();
+  await waitFor(() => p.visible('#grForm'), 12000, 'greeting boxes');
+  ok(p.$('#grChildL').textContent === 'To my Chris Child' && p.$('#grMaL').textContent === 'To my Chris Ma' && !p.visible('#grGot'), 'on the reveal day two boxes appear, without names');
+  const type = (q, v) => { p.$(q).value = v; p.$(q).dispatchEvent(new p.w.Event('input')); };
+  type('#grChild', 'Merry <b>Christmas</b>'); type('#grMa', 'Thank you!');
+  await c.call('tick', { token: tok.Asha, body: { g, on: false } }); p.poke(); await sleep(120);
+  ok(p.$('#grChild').value === 'Merry <b>Christmas</b>' && /Not saved/.test(p.$('#grState').textContent), 'typing is not lost when the page updates');
+  p.submit('#grForm');
+  await waitFor(() => p.$('#grState').textContent === 'Saved' && !p.$('#grSave').disabled, 12000, 'saved');
+  ok([...c.store.m.keys()].filter(k => k.includes('/n/')).length === 1, 'saving stores the greeting');
+  type('#grMa', 'Thank you so much!');
+  await c.call('admin', { key, body: { g, action: 'reveal' } }); p.poke();
+  await waitFor(() => p.visible('#grGot'), 12000, 'received greetings');
+  ok(p.visible('#revealBox') && p.$('#grMa').value === 'Thank you so much!' && /No greeting yet/.test(p.$('#grList').textContent) && /^To .+, my Chris Ma$/.test(p.$('#grMaL').textContent), 'after the reveal the list still shows, an unsaved greeting is kept, and the boxes now name people');
+  const asha = JSON.parse(c.store.m.get(`g/${g}/assign`)).map, me = (await c.call('state?g=' + g, { token: tok.Asha })).data.me.id;
+  let kidTok; for (const n in tok){ if ((await c.call('state?g=' + g, { token: tok[n] })).data.me.id === asha[me]) kidTok = tok[n]; }
+  const k = openPage(c.store, { g, token: kidTok, now: clock });
+  await waitFor(() => k.visible('#grGot'), 12000, 'child page');
+  ok(k.$('#grList').textContent.includes('Merry <b>Christmas</b>') && k.$('#grList').textContent.includes('From Asha, your Chris Ma') && !k.$('#grList p b'), 'the Chris Child reads the greeting, as plain text');
+  org.poke(); await waitFor(() => org.visible('#revealBox'), 12000, 'organiser reveal');
+  ok(!org.visible('#grForm') && !org.visible('#grGot'), 'an organiser who is not playing sees no greetings');
+  const errs = [org, p, k].flatMap(x => x.errors); ok(!errs.length, 'no page errors' + (errs.length ? ': ' + errs : ''));
+  await sleep(150); org.close(); p.close(); k.close();
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

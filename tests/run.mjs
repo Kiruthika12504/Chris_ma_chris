@@ -685,6 +685,79 @@ await section('Greetings and names popup: on the page', async () => {
   await sleep(150); org.close(); p.close(); k.close();
 });
 
+await section('One by one: API, 37 people on a drawn game', async () => {
+  const { call, store } = client();
+  const { g, key } = (await call('create', { body: { name: 'T', pin: 'secret1' } })).data;
+  const toks = []; for (let i = 0; i < 37; i++) toks.push((await call('join', { body: { g, name: 'P' + i }, ip: 'i' + i })).data.token);
+  const live = b => call('admin', { key, body: { g, action: 'live', ...b } }), org = async () => (await call('state?g=' + g, { key })).data;
+  const ps = (await org()).players;
+  ok((await live({ first: ps[0].id })).status === 409, 'not possible before the draw');
+  await call('admin', { key, body: { g, action: 'draw' } });
+  const rest = () => JSON.stringify([...store.m].filter(([k]) => !k.endsWith('/live')).sort()), before = rest();
+  const map = JSON.parse(store.m.get(`g/${g}/assign`)).map, nm = id => ps.find(p => p.id === id).name;
+  ok((await call('admin', { token: toks[0], body: { g, action: 'live', first: ps[0].id } })).status === 403, 'players cannot run it');
+  ok((await org()).live === null && (await live({ first: 'NOPE' })).status === 400, 'nothing shown until a real first person is chosen');
+  const first = ps[5].id; let r = await live({ first });
+  ok(r.data.live.n === 0 && r.data.live.names.join() === nm(first), 'starting shows only the first person');
+  ok((await live({ first: ps[6].id })).data.live.names[0] === nm(first), 'starting twice keeps the first person');
+  const [x, y] = [await live({ n: 0 }), await live({ n: 0 })];
+  ok(x.data.live.n === 1 && y.data.live.n === 1, 'a double click reveals only one');
+  let cur = first, right = true, sealed = true;
+  for (let n = 1; n < 37; n++){
+    r = await live({ n });
+    if (n === 20) for (const t of toks){ const d = (await call('state?g=' + g, { token: t })).data; if ('live' in d || d.pairs) sealed = false; }
+    if (r.data.live.names.length !== n + 2) right = false;
+  }
+  for (const n of r.data.live.names){ if (n !== nm(cur)) right = false; cur = map[cur]; }
+  ok(right, 'each step adds exactly one name, and every name matches the real draw');
+  ok(sealed, 'players see none of it on their phones');
+  ok(new Set(r.data.live.names).size === 37 && r.data.live.names[37] === nm(first), 'everyone gets a turn once, and the last one leads back to the first');
+  ok((await live({ n: 37 })).data.live.n === 37, 'it stops at the end');
+  ok(rest() === before, 'names, codes, draw, ticks and settings are byte-for-byte the same');
+  await live({ clear: true }); ok((await org()).live === null && rest() === before, 'start again clears only the progress');
+  await live({ first }); await call('admin', { key, body: { g, action: 'reveal' } });
+  ok((await live({ n: 0 })).data.live.n === 1, 'it also works after Reveal all');
+  await call('admin', { key, body: { g, action: 'reset' } }); ok(!store.m.has(`g/${g}/live`), 'reset clears it');
+});
+
+await section('One by one: on the page', async () => {
+  const c = client(), { g, key } = (await c.call('create', { body: { name: 'T', pin: 'secret1' } })).data;
+  const tok = {}; for (const n of ['Asha', 'Bala', '<img src=x onerror=alert(1)>']) tok[n] = (await c.call('join', { body: { g, name: n } })).data.token;
+  const o = openPage(c.store, { g, pin: 'secret1' });
+  await waitFor(() => o.visible('#org'), 12000, 'organiser'); ok(!o.visible('#stageRow') && !o.visible('#stage'), 'no button before the draw');
+  await c.call('admin', { key, body: { g, action: 'draw' } }); o.poke();
+  await waitFor(() => o.visible('#stageRow'), 12000, 'button');
+  const p = openPage(c.store, { g, token: tok.Asha }); await waitFor(() => p.visible('#slipBox'), 12000, 'card');
+  ok(!p.visible('#stageRow') && !p.visible('#stage'), 'players do not get the button');
+  o.$('#stageBtn').click(); ok(o.visible('#stage') && o.$('#stFirst').options.length === 3, 'it opens and asks who goes first');
+  const map = JSON.parse(c.store.m.get(`g/${g}/assign`)).map, id = o.$('#stFirst').options[0].value;
+  const names = Object.fromEntries([...o.$('#stFirst').options].map(x => [x.value, x.textContent]));
+  const big = () => o.$('.stname')?.textContent, btn = () => o.$('#stMain [data-st]');
+  ok(o.w.document.querySelectorAll('#wheel path').length === 3 && !o.$('#wheel img'), 'the wheel has one slice for each person');
+  const seen = new Set(); o.w.spinMs = 60;
+  for (let i = 0; i < 12; i++){
+    o.$('#stSpin').click(); if (!i) ok(o.$('#stSpin').disabled && o.$('[data-st=start]').disabled && !o.visible('#stWin'), 'buttons wait while it spins');
+    await waitFor(() => o.visible('#stWin'), 12000, 'wheel');
+    const rot = +o.$('#wheel').style.transform.match(/rotate\(([-\d.]+)deg/)[1], under = Math.floor(((((-90 - rot) % 360) + 360) % 360) / 120);
+    const won = o.$('#stTitle').textContent.replace(' goes first!', ''); seen.add(won);
+    if (won !== o.$('#stFirst').options[under].textContent) throw new Error('pointer shows a different name');
+  }
+  ok(seen.size > 1, 'the name under the pointer is always the name shown, and it varies');
+  const won = o.$('#stTitle').textContent.replace(' goes first!', ''); ok(!c.store.m.has(`g/${g}/live`), 'spinning saves nothing');
+  o.$('#stWin').click(); await waitFor(() => big() === won, 12000, 'start from the winner'); ok(true, 'the reveal starts from the name the wheel stopped on');
+  await sleep(900); o.$('#stAgain').click(); o.$('#stAgain').click(); await waitFor(() => o.$('#stFirst'), 12000, 'restart'); await sleep(900);
+  o.$('[data-st=start]').click(); await waitFor(() => big() === names[id], 12000, 'first up'); ok(/0 of 3/.test(o.$('#stCount').textContent), 'the first person is on screen, nothing revealed');
+  let cur = id;
+  for (let i = 1; i <= 3; i++){ cur = map[cur]; const b = btn(); b.click(); b.click(); await waitFor(() => o.$('#stCount').textContent.startsWith(i + ' of') && !btn()?.disabled, 12000, 'step ' + i); ok(big() === names[cur] && (i === 3 || btn().textContent.includes(names[cur])), `step ${i}: right name, and that person goes next`); }
+  ok(!o.$('#stage img'), 'names are shown as plain text');
+  o.$('#stX').click(); ok(!o.visible('#stage'), 'it can be closed'); o.$('#stageBtn').click(); ok(/3 of 3/.test(o.$('#stCount').textContent), 'and opened again at the same place');
+  ok(!p.visible('#revealBox'), 'phones still show nothing'); btn().click(); p.poke();
+  await waitFor(() => p.visible('#revealBox'), 12000, 'phones'); ok(true, 'the last button reveals on every phone');
+  await sleep(900); o.$('#stAgain').click(); ok(/Yes/.test(o.$('#stAgain').textContent) && /3 of 3/.test(o.$('#stCount').textContent), 'start again asks first');
+  o.$('#stAgain').click(); await waitFor(() => o.$('#stFirst'), 12000, 'restart'); ok(true, 'then starts over');
+  await sleep(900); const errs = [o, p].flatMap(x => x.errors); ok(!errs.length, 'no page errors' + (errs.length ? ': ' + errs : '')); o.close(); p.close();
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail){ console.log('Failed: ' + failures.join('\n  ')); process.exit(1); }
 process.exit(0);

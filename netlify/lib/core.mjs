@@ -51,7 +51,7 @@ export function createHandler(getStore, { now = () => Date.now() } = {}){
       if (!body || typeof body !== 'object') return fail('Bad request');
     } else if (req.method !== 'GET') return fail('Method not allowed', 405);
 
-    const K = g => ({ meta: `g/${g}/meta`, assign: `g/${g}/assign`, fails: who => `g/${g}/fails/${who}`, p: id => `g/${g}/p/${id}`, pp: `g/${g}/p/`, t: id => `g/${g}/t/${id}`, tp: `g/${g}/t/`, n: id => `g/${g}/n/${id}`, np: `g/${g}/n/` });
+    const K = g => ({ meta: `g/${g}/meta`, assign: `g/${g}/assign`, fails: who => `g/${g}/fails/${who}`, p: id => `g/${g}/p/${id}`, pp: `g/${g}/p/`, t: id => `g/${g}/t/${id}`, tp: `g/${g}/t/`, n: id => `g/${g}/n/${id}`, np: `g/${g}/n/`, live: `g/${g}/live` });
     const loadPlayers = async g => {
       const { blobs } = await s.list({ prefix: K(g).pp });
       const all = await Promise.all(blobs.map(b => s.get(b.key, { type: 'json' })));
@@ -105,6 +105,15 @@ export function createHandler(getStore, { now = () => Date.now() } = {}){
       // Each greeting remembers who it was written to, so a changed match never delivers it to someone else.
       const noteFor = (n, side, id) => n?.[side]?.to === id ? n[side].text : '';
 
+      // One-by-one reveal: only the starting person and how many are revealed is stored, in its own record.
+      // The names come from the draw, and only those already revealed ever leave the server.
+      const liveView = (as, lv) => {
+        if (!as || !lv || lv.round !== as.round || !as.map[lv.first]) return null;
+        const total = Object.keys(as.map).length, n = Math.min(lv.n, total), names = [];
+        for (let i = 0, cur = lv.first; i <= n; i++, cur = as.map[cur]) names.push(players.find(p => p.id === cur)?.name || 'Someone');
+        return { n, total, names };
+      };
+
       /* ---- read the game ---- */
       if (route === 'state' && req.method === 'GET'){
         const admin = await checkPin();
@@ -145,6 +154,7 @@ export function createHandler(getStore, { now = () => Date.now() } = {}){
         }
         if (admin === true){
           out.trackFrom = meta.trackFrom || '';
+          if (meta.phase !== 'joining') out.live = liveView(await s.get(K(g).assign, { type: 'json' }), await s.get(K(g).live, { type: 'json' }));
           if (days.length && meta.phase !== 'joining'){
             const { blobs } = await s.list({ prefix: K(g).tp });
             const all = await Promise.all(blobs.map(b => s.get(b.key, { type: 'json' })));
@@ -275,6 +285,23 @@ export function createHandler(getStore, { now = () => Date.now() } = {}){
           await s.setJSON(K(g).meta, { ...meta, phase: 'drawn', round });
           return json({ ok: true, count: players.length });
         }
+        if (act === 'live'){
+          if (meta.phase === 'joining') return fail('Draw names before revealing.', 409);
+          if (body.clear === true){ await s.delete(K(g).live); return json({ ok: true, live: null }); }
+          const as = await s.get(K(g).assign, { type: 'json' });
+          let lv = await s.get(K(g).live, { type: 'json' });
+          if (!liveView(as, lv)){
+            const first = normCode(body.first);
+            if (!as?.map[first]) return fail('Choose who goes first.');
+            lv = { round: as.round, first, n: 0 };
+            await s.setJSON(K(g).live, lv);
+          } else if (body.n === lv.n && lv.n < Object.keys(as.map).length){
+            // The page says which step it is on, so a double click never reveals two people.
+            lv = { ...lv, n: lv.n + 1 };
+            await s.setJSON(K(g).live, lv);
+          }
+          return json({ ok: true, live: liveView(as, lv) });
+        }
         if (act === 'reveal'){
           if (meta.phase !== 'drawn') return fail('Draw names before revealing.', 409);
           await s.setJSON(K(g).meta, { ...meta, phase: 'revealed', revealedAt: Date.now() });
@@ -282,6 +309,7 @@ export function createHandler(getStore, { now = () => Date.now() } = {}){
         }
         if (act === 'reset'){
           await s.delete(K(g).assign);
+          await s.delete(K(g).live);
           // New matches next round, so the old surprise ticks and greetings go too.
           const old = (await Promise.all([K(g).tp, K(g).np].map(prefix => s.list({ prefix })))).flatMap(r => r.blobs);
           await Promise.all(old.map(b => s.delete(b.key)));

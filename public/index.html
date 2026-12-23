@@ -271,6 +271,19 @@ button.day.yes:hover:not(:disabled){background:light-dark(#d9ecdd,#173a23);color
 .pophead{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.pophead h3{margin:0}.pophead p{margin:2px 0 0;font-size:14px}
 .pophead button{flex:none;width:40px;min-height:40px;padding:0}
 .popcard h4{margin:18px 0 6px;font-size:14px}.poplist{list-style:none;margin:0;padding:0}.poplist li{padding:7px 0;border-bottom:1px solid var(--line);font-size:15px;overflow-wrap:anywhere}
+.stage{position:fixed;inset:0;z-index:54;display:flex;flex-direction:column;overflow:auto;padding:18px clamp(16px,4vw,48px) 32px;color:#f4f1e8;background:radial-gradient(900px 500px at 50% 35%,#1a5a43 0,transparent 70%),var(--pine2)}html.staged{overflow:hidden}
+.stbar{display:flex;justify-content:space-between;align-items:center;gap:12px;color:var(--gold2);font-weight:600}.stbar>span:last-child{display:flex;gap:8px}
+.stage button.stghost,.stbar button{background:transparent;border-color:#d8ae5a66;color:#f4f1e8;font-size:14px;min-height:40px;padding:6px 14px}
+.stmain{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;text-align:center}.stmain p{margin:0}
+.stmain h2{font-size:clamp(34px,6vw,60px);max-width:100%;overflow-wrap:anywhere}.stmain .stname{font-size:clamp(44px,10vw,120px);color:var(--gold2);animation:stin .6s cubic-bezier(.2,.8,.2,1)}
+.stsm{font-size:clamp(18px,2.6vw,30px);overflow-wrap:anywhere;max-width:100%}.stnote{color:#b9c9c0}
+.stmain button{background:var(--red);border-color:var(--red);color:#fff;font-size:clamp(16px,2vw,22px);padding:14px 28px;max-width:100%;overflow-wrap:anywhere}.stmain button:hover:not(:disabled),.stbar button:hover:not(:disabled){background:var(--gold2);border-color:var(--gold2);color:#08251c}
+.stmain .row{justify-content:center}.stmain select{font:inherit;font-size:18px;min-height:48px;padding:8px 12px;width:min(420px,100%);border-radius:4px;border:1px solid var(--gold);background:#fff;color:#14201b}
+.wheelbox{position:relative;width:max(240px,min(100vh - 350px,620px,88vw))}.wheelbox::before{content:"";position:absolute;left:50%;top:-10px;z-index:1;transform:translateX(-50%);border:14px solid transparent;border-top:26px solid var(--gold2);border-bottom:0;filter:drop-shadow(0 2px 2px #0008)}
+.wheel{aspect-ratio:1}.wheel svg{display:block;width:100%;height:100%}.wheel text{font-weight:600}
+.wheel path.w0{fill:#c8102e}.wheel path.w1{fill:#1f6b50}.wheel path.w2{fill:#d8ae5a}.wheel text.w0,.wheel text.w1{fill:#fff}.wheel text.w2{fill:#14201b}.wheel .rim{fill:none;stroke:#f3d991;stroke-width:7}.wheel .hub{fill:#08251c;stroke:#f3d991;stroke-width:5}
+.stmain #stTitle{font-size:clamp(28px,4.4vw,52px)}.stpick{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;color:#b9c9c0;font-size:14px}.stmain .stpick select{width:auto;max-width:240px;font-size:14px;min-height:40px;padding:6px 10px}
+@keyframes stin{from{opacity:0;transform:scale(.7)}to{opacity:1;transform:none}}
 .grbox{margin-top:28px;padding:18px;border:1px solid var(--line);border-top:3px solid var(--gold);background:var(--bg)}.grbox h3{margin:0 0 6px}
 .grbox .row{align-items:center}.grcard{padding:12px 0;border-bottom:1px solid var(--line)}.grcard p{margin:4px 0 0;white-space:pre-line;overflow-wrap:anywhere}#grJump{margin-top:14px}#grGot{margin:0 0 32px}
 .tlist{margin-top:4px}
@@ -518,6 +531,7 @@ details summary:focus-visible{outline:2px solid var(--red);outline-offset:3px}
         <button type="button" id="drawBtn">Draw names</button>
         <button type="button" class="accent" id="revealBtn">Reveal all</button>
       </div>
+      <div class="row" id="stageRow" hidden><button type="button" class="accent" id="stageBtn">Reveal one by one</button></div>
       <div class="row"><button type="button" class="ghost" id="resetBtn">Reset game</button><button type="button" class="ghost" id="lockBtn">Lock organiser tools</button></div>
       <div class="confirm" id="confirmBox" hidden>
         <p id="confirmText"></p>
@@ -555,6 +569,10 @@ details summary:focus-visible{outline:2px solid var(--red);outline-offset:3px}
   <div class="pophead"><div><h3 id="popT"></h3><p class="mute" id="popS"></p></div><button type="button" class="ghost" id="popX" aria-label="Close">✕</button></div>
   <div id="popB"></div>
 </div></div>
+<div class="stage" id="stage" role="dialog" aria-modal="true" aria-label="Reveal one by one" hidden>
+  <div class="stbar"><span id="stCount"></span><span><button type="button" id="stAgain">Start again</button><button type="button" id="stX">Close</button></span></div>
+  <div class="stmain" id="stMain" aria-live="polite"></div>
+</div>
 <div id="toast" role="status" aria-live="polite"></div>
 
 <script>
@@ -766,7 +784,7 @@ function render(){
   const rd = S.revealOn ? new Date(S.revealOn + 'T00:00').toLocaleDateString(undefined, {weekday:'long', day:'numeric', month:'long'}) : '';
   $('#revealOn1').textContent = rd ? 'Reveal on ' + rd + ' at 6 PM.' : 'Keep it confidential until reveal day.';
   countdown();
-  renderTrack(); renderPop(); renderNotes();
+  renderTrack(); renderPop(); renderNotes(); if (!stageBusy) renderStage();
 
   if (p === 'revealed'){
     const rs = S.pairs || [];
@@ -869,6 +887,81 @@ $('#trkSum').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key =
 $('#popX').addEventListener('click', closePop);
 $('#pop').addEventListener('click', e => { if (e.target === $('#pop')) closePop(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && popDay) closePop(); });
+
+/* Organiser: reveal one by one. Each person's Chris Child is shown, then that child goes next. */
+let stageOn = false, stageKey = '', stageBusy = false, stageSure = false;
+function renderStage(){
+  const can = S.isAdmin && S.phase !== 'joining';
+  show('#stageRow', can);
+  if (!can) stageOn = false;
+  show('#stage', stageOn);
+  document.documentElement.classList.toggle('staged', stageOn);
+  if (!stageOn){ stageKey = ''; $('#stMain').innerHTML = ''; return; }
+  const v = S.live, end = v && v.n >= v.total, now = v && v.names[v.n], by = v && v.names[v.n - 1];
+  $('#stCount').textContent = v ? `${v.n} of ${v.total} revealed` : '';
+  show('#stAgain', !!v); $('#stAgain').textContent = stageSure ? 'Yes, start again' : 'Start again';
+  const key = JSON.stringify([v, S.phase, v ? 0 : S.players]);
+  if (key === stageKey) return;
+  const fresh = !!stageKey && v && v.n > 0; stageKey = key; if (!v) wheelRot = 0;
+  $('#stMain').innerHTML = !v
+    ? `<h2 id="stTitle">Who goes first?</h2><div class="wheelbox wheel">${wheelSvg(S.players)}</div><div class="row"><button type="button" data-st="win" id="stWin" hidden></button><button type="button" data-st="spin" id="stSpin">Spin</button></div><div class="stpick"><label for="stFirst">or choose</label><select id="stFirst">${S.players.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select><button type="button" class="stghost" data-st="start">Start</button></div>`
+    : (v.n ? `<p class="stsm"><b>${esc(by)}</b>, your Chris Child is</p><h2 class="stname">${esc(now)}</h2>` : `<p class="stsm">First up</p><h2 class="stname">${esc(now)}</h2>`)
+      + (end ? `<p class="stsm">That's everyone! The circle is complete.</p>${S.phase === 'drawn' ? '<button type="button" data-st="all">Show it on everyone\'s phones</button><p class="stnote">Everyone also gets their greetings.</p>' : ''}`
+        : `<button type="button" data-st="next">Reveal ${esc(now)}'s Chris Child</button>`);
+  const b = $(v ? '#stMain button' : '#stSpin'); if (b) b.focus({ preventScroll: true });
+  if (fresh) sparkle(innerWidth / 2, innerHeight * .42, end ? 120 : 60);
+}
+/* The name wheel: everyone has an equal slice, and the wheel stops on a name picked at random. */
+function wheelSvg(ps){
+  const n = ps.length, a = 2 * Math.PI / n, fs = Math.min(22, 640 / n), max = Math.floor(168 / (fs * .54));
+  const at = (r, t) => (r * Math.cos(t)).toFixed(2) + ' ' + (r * Math.sin(t)).toFixed(2);
+  return '<svg viewBox="-250 -250 500 500" aria-hidden="true"><g id="wheel">' + ps.map((p, i) => {
+    const c = i === n - 1 && n % 3 === 1 ? 1 : i % 3, nm = p.name.length > max ? p.name.slice(0, max - 1).trim() + '…' : p.name;
+    return `<path class="w${c}" d="M0 0L${at(246, i * a)}A246 246 0 0 1 ${at(246, (i + 1) * a)}Z"/><text class="w${c}" font-size="${fs.toFixed(1)}" x="236" dy=".35em" text-anchor="end" transform="rotate(${((i + .5) * 360 / n).toFixed(3)})">${esc(nm)}</text>`;
+  }).join('') + '</g><circle r="246" class="rim"/><circle r="26" class="hub"/></svg>';
+}
+let wheelRot = 0, winId = '';
+function spinWheel(){
+  const ps = S.players, i = Math.floor(Math.random() * ps.length), one = 360 / ps.length, w = $('#wheel'), ms = window.spinMs || 6000;
+  // Turn until the middle of that person's slice (give or take a little) sits under the pointer at the top.
+  const stop = -90 - (i + .5) * one + (Math.random() - .5) * one * .6;
+  wheelRot += 2160 + (((stop - wheelRot) % 360) + 360) % 360;
+  $('#stTitle').textContent = 'Spinning…'; show('#stWin', false); $('#stSpin').textContent = 'Spin';
+  $('#stMain').querySelectorAll('button,select').forEach(x => { x.disabled = true; });
+  // Pressing Spin asks for this movement, so it plays even on a computer with animations turned off.
+  w.style.setProperty('transition', `transform ${ms}ms cubic-bezier(.12,.72,.1,1)`, 'important');
+  w.getBoundingClientRect(); w.style.transform = `rotate(${wheelRot}deg)`;
+  setTimeout(() => {
+    if (!w.isConnected) return;
+    winId = ps[i].id;
+    $('#stMain').querySelectorAll('button,select').forEach(x => { x.disabled = false; });
+    $('#stTitle').textContent = ps[i].name + ' goes first!';
+    $('#stWin').textContent = 'Start with ' + ps[i].name; show('#stWin', true);
+    $('#stSpin').textContent = 'Spin again'; $('#stSpin').classList.add('stghost');
+    sparkle(innerWidth / 2, innerHeight * .3, 80); $('#stWin').focus({ preventScroll: true });
+  }, ms + 150);
+}
+async function stageDo(b, fn){
+  if (stageBusy) return;
+  stageBusy = true; stageSure = false; b.disabled = true;
+  // A short pause, so a double click can't reveal the next person too.
+  const [d] = await Promise.all([fn(), new Promise(r => setTimeout(r, 700))]);
+  stageBusy = false; b.disabled = false;
+  if (!d) toast($('#orgErr').textContent || 'Please try again.');
+  renderStage();
+}
+$('#stageBtn').addEventListener('click', () => { stageOn = true; stageSure = false; renderStage(); });
+$('#stX').addEventListener('click', () => { stageOn = false; renderStage(); $('#stageBtn').focus(); });
+$('#stAgain').addEventListener('click', e => { if (stageBusy) return; if (!stageSure){ stageSure = true; renderStage(); return; } stageDo(e.target, () => admin('live', { clear: true })); });
+$('#stMain').addEventListener('click', e => {
+  const b = e.target.closest('[data-st]'); if (!b) return;
+  const k = b.dataset.st;
+  if (k === 'spin') spinWheel();
+  else if (k === 'all') stageDo(b, () => admin('reveal'));
+  else if (k === 'next') stageDo(b, () => admin('live', { n: S.live.n }));
+  else stageDo(b, () => admin('live', { first: k === 'win' ? winId : $('#stFirst').value }));
+});
+$('#stage').addEventListener('keydown', e => { if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault(); });
 
 /* Greetings: written on the reveal day, delivered at the reveal. */
 const grFields = { child: '#grChild', ma: '#grMa' };

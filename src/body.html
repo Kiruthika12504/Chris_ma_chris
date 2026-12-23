@@ -144,6 +144,7 @@
         <button type="button" id="drawBtn">Draw names</button>
         <button type="button" class="accent" id="revealBtn">Reveal all</button>
       </div>
+      <div class="row" id="stageRow" hidden><button type="button" class="accent" id="stageBtn">Reveal one by one</button></div>
       <div class="row"><button type="button" class="ghost" id="resetBtn">Reset game</button><button type="button" class="ghost" id="lockBtn">Lock organiser tools</button></div>
       <div class="confirm" id="confirmBox" hidden>
         <p id="confirmText"></p>
@@ -181,6 +182,10 @@
   <div class="pophead"><div><h3 id="popT"></h3><p class="mute" id="popS"></p></div><button type="button" class="ghost" id="popX" aria-label="Close">✕</button></div>
   <div id="popB"></div>
 </div></div>
+<div class="stage" id="stage" role="dialog" aria-modal="true" aria-label="Reveal one by one" hidden>
+  <div class="stbar"><span id="stCount"></span><span><button type="button" id="stAgain">Start again</button><button type="button" id="stX">Close</button></span></div>
+  <div class="stmain" id="stMain" aria-live="polite"></div>
+</div>
 <div id="toast" role="status" aria-live="polite"></div>
 
 <script>
@@ -392,7 +397,7 @@ function render(){
   const rd = S.revealOn ? new Date(S.revealOn + 'T00:00').toLocaleDateString(undefined, {weekday:'long', day:'numeric', month:'long'}) : '';
   $('#revealOn1').textContent = rd ? 'Reveal on ' + rd + ' at 6 PM.' : 'Keep it confidential until reveal day.';
   countdown();
-  renderTrack(); renderPop(); renderNotes();
+  renderTrack(); renderPop(); renderNotes(); if (!stageBusy) renderStage();
 
   if (p === 'revealed'){
     const rs = S.pairs || [];
@@ -495,6 +500,81 @@ $('#trkSum').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key =
 $('#popX').addEventListener('click', closePop);
 $('#pop').addEventListener('click', e => { if (e.target === $('#pop')) closePop(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && popDay) closePop(); });
+
+/* Organiser: reveal one by one. Each person's Chris Child is shown, then that child goes next. */
+let stageOn = false, stageKey = '', stageBusy = false, stageSure = false;
+function renderStage(){
+  const can = S.isAdmin && S.phase !== 'joining';
+  show('#stageRow', can);
+  if (!can) stageOn = false;
+  show('#stage', stageOn);
+  document.documentElement.classList.toggle('staged', stageOn);
+  if (!stageOn){ stageKey = ''; $('#stMain').innerHTML = ''; return; }
+  const v = S.live, end = v && v.n >= v.total, now = v && v.names[v.n], by = v && v.names[v.n - 1];
+  $('#stCount').textContent = v ? `${v.n} of ${v.total} revealed` : '';
+  show('#stAgain', !!v); $('#stAgain').textContent = stageSure ? 'Yes, start again' : 'Start again';
+  const key = JSON.stringify([v, S.phase, v ? 0 : S.players]);
+  if (key === stageKey) return;
+  const fresh = !!stageKey && v && v.n > 0; stageKey = key; if (!v) wheelRot = 0;
+  $('#stMain').innerHTML = !v
+    ? `<h2 id="stTitle">Who goes first?</h2><div class="wheelbox wheel">${wheelSvg(S.players)}</div><div class="row"><button type="button" data-st="win" id="stWin" hidden></button><button type="button" data-st="spin" id="stSpin">Spin</button></div><div class="stpick"><label for="stFirst">or choose</label><select id="stFirst">${S.players.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select><button type="button" class="stghost" data-st="start">Start</button></div>`
+    : (v.n ? `<p class="stsm"><b>${esc(by)}</b>, your Chris Child is</p><h2 class="stname">${esc(now)}</h2>` : `<p class="stsm">First up</p><h2 class="stname">${esc(now)}</h2>`)
+      + (end ? `<p class="stsm">That's everyone! The circle is complete.</p>${S.phase === 'drawn' ? '<button type="button" data-st="all">Show it on everyone\'s phones</button><p class="stnote">Everyone also gets their greetings.</p>' : ''}`
+        : `<button type="button" data-st="next">Reveal ${esc(now)}'s Chris Child</button>`);
+  const b = $(v ? '#stMain button' : '#stSpin'); if (b) b.focus({ preventScroll: true });
+  if (fresh) sparkle(innerWidth / 2, innerHeight * .42, end ? 120 : 60);
+}
+/* The name wheel: everyone has an equal slice, and the wheel stops on a name picked at random. */
+function wheelSvg(ps){
+  const n = ps.length, a = 2 * Math.PI / n, fs = Math.min(22, 640 / n), max = Math.floor(168 / (fs * .54));
+  const at = (r, t) => (r * Math.cos(t)).toFixed(2) + ' ' + (r * Math.sin(t)).toFixed(2);
+  return '<svg viewBox="-250 -250 500 500" aria-hidden="true"><g id="wheel">' + ps.map((p, i) => {
+    const c = i === n - 1 && n % 3 === 1 ? 1 : i % 3, nm = p.name.length > max ? p.name.slice(0, max - 1).trim() + '…' : p.name;
+    return `<path class="w${c}" d="M0 0L${at(246, i * a)}A246 246 0 0 1 ${at(246, (i + 1) * a)}Z"/><text class="w${c}" font-size="${fs.toFixed(1)}" x="236" dy=".35em" text-anchor="end" transform="rotate(${((i + .5) * 360 / n).toFixed(3)})">${esc(nm)}</text>`;
+  }).join('') + '</g><circle r="246" class="rim"/><circle r="26" class="hub"/></svg>';
+}
+let wheelRot = 0, winId = '';
+function spinWheel(){
+  const ps = S.players, i = Math.floor(Math.random() * ps.length), one = 360 / ps.length, w = $('#wheel'), ms = window.spinMs || 6000;
+  // Turn until the middle of that person's slice (give or take a little) sits under the pointer at the top.
+  const stop = -90 - (i + .5) * one + (Math.random() - .5) * one * .6;
+  wheelRot += 2160 + (((stop - wheelRot) % 360) + 360) % 360;
+  $('#stTitle').textContent = 'Spinning…'; show('#stWin', false); $('#stSpin').textContent = 'Spin';
+  $('#stMain').querySelectorAll('button,select').forEach(x => { x.disabled = true; });
+  // Pressing Spin asks for this movement, so it plays even on a computer with animations turned off.
+  w.style.setProperty('transition', `transform ${ms}ms cubic-bezier(.12,.72,.1,1)`, 'important');
+  w.getBoundingClientRect(); w.style.transform = `rotate(${wheelRot}deg)`;
+  setTimeout(() => {
+    if (!w.isConnected) return;
+    winId = ps[i].id;
+    $('#stMain').querySelectorAll('button,select').forEach(x => { x.disabled = false; });
+    $('#stTitle').textContent = ps[i].name + ' goes first!';
+    $('#stWin').textContent = 'Start with ' + ps[i].name; show('#stWin', true);
+    $('#stSpin').textContent = 'Spin again'; $('#stSpin').classList.add('stghost');
+    sparkle(innerWidth / 2, innerHeight * .3, 80); $('#stWin').focus({ preventScroll: true });
+  }, ms + 150);
+}
+async function stageDo(b, fn){
+  if (stageBusy) return;
+  stageBusy = true; stageSure = false; b.disabled = true;
+  // A short pause, so a double click can't reveal the next person too.
+  const [d] = await Promise.all([fn(), new Promise(r => setTimeout(r, 700))]);
+  stageBusy = false; b.disabled = false;
+  if (!d) toast($('#orgErr').textContent || 'Please try again.');
+  renderStage();
+}
+$('#stageBtn').addEventListener('click', () => { stageOn = true; stageSure = false; renderStage(); });
+$('#stX').addEventListener('click', () => { stageOn = false; renderStage(); $('#stageBtn').focus(); });
+$('#stAgain').addEventListener('click', e => { if (stageBusy) return; if (!stageSure){ stageSure = true; renderStage(); return; } stageDo(e.target, () => admin('live', { clear: true })); });
+$('#stMain').addEventListener('click', e => {
+  const b = e.target.closest('[data-st]'); if (!b) return;
+  const k = b.dataset.st;
+  if (k === 'spin') spinWheel();
+  else if (k === 'all') stageDo(b, () => admin('reveal'));
+  else if (k === 'next') stageDo(b, () => admin('live', { n: S.live.n }));
+  else stageDo(b, () => admin('live', { first: k === 'win' ? winId : $('#stFirst').value }));
+});
+$('#stage').addEventListener('keydown', e => { if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault(); });
 
 /* Greetings: written on the reveal day, delivered at the reveal. */
 const grFields = { child: '#grChild', ma: '#grMa' };
